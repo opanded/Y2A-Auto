@@ -788,6 +788,367 @@ header .navbar {
     opacity: .7;
 }
 
+/* ---------- 监控卡片视图：工具栏 / 分区 / 拖拽 ---------- */
+.is-hidden {
+    display: none !important;
+}
+
+/* 工具栏：搜索 + 状态筛选片 + 排序/分组，玻璃质感与卡片同语言 */
+.monitor-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem .8rem;
+    padding: .55rem .75rem;
+    margin-bottom: .9rem;
+    border-radius: .8rem;
+    background-color: rgba(255, 255, 255, .5);
+    border: 1px solid rgba(255, 255, 255, .65);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 10px 24px -20px rgba(13, 110, 253, .55);
+}
+
+[data-theme="dark"] .monitor-toolbar {
+    background-color: rgba(30, 35, 44, .55);
+    border-color: rgba(120, 150, 220, .18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.mt-search {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    flex: 1 1 200px;
+    min-width: 180px;
+    padding: .3rem .6rem;
+    border-radius: .55rem;
+    background: rgba(13, 110, 253, .07);
+    border: 1px solid rgba(13, 110, 253, .14);
+    color: var(--y2a-text-muted);
+}
+
+[data-theme="dark"] .mt-search {
+    background: rgba(77, 143, 253, .1);
+    border-color: rgba(77, 143, 253, .2);
+}
+
+.mt-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: .85rem;
+    color: var(--y2a-text);
+}
+
+.mt-chips {
+    display: flex;
+    gap: .3rem;
+}
+
+.mt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .28rem .6rem;
+    border-radius: 2rem;
+    border: 1px solid rgba(13, 110, 253, .2);
+    background: rgba(255, 255, 255, .5);
+    color: var(--y2a-text);
+    font-size: .8rem;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+
+.mt-chip b {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.mt-chip:hover {
+    border-color: rgba(13, 110, 253, .4);
+}
+
+.mt-chip.is-active {
+    background: linear-gradient(135deg, #0d6efd, #4b9bff);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 6px 14px -10px rgba(13, 110, 253, .8);
+}
+
+[data-theme="dark"] .mt-chip {
+    background: rgba(255, 255, 255, .05);
+    color: #cfd8e6;
+}
+
+.mt-selects {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .78rem;
+    color: var(--y2a-text-muted);
+}
+
+.mt-selects select {
+    padding: .24rem .5rem;
+    border-radius: .5rem;
+    border: 1px solid rgba(13, 110, 253, .22);
+    background: rgba(255, 255, 255, .6);
+    color: var(--y2a-text);
+    font-size: .8rem;
+}
+
+[data-theme="dark"] .mt-selects select {
+    background: rgba(30, 35, 44, .8);
+    border-color: rgba(120, 150, 220, .28);
+    color: #cfd8e6;
+}
+
+/* 分区：一组卡片 + 可折叠的分节头 */
+.monitor-section {
+    position: relative;
+    margin-bottom: 1.1rem;
+}
+
+.monitor-section-head {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .6rem;
+    padding-left: .1rem;
+}
+
+.ms-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    border-radius: .45rem;
+    border: 1px solid rgba(13, 110, 253, .2);
+    background: rgba(255, 255, 255, .5);
+    color: var(--y2a-text-muted);
+    font-size: .8rem;
+    cursor: pointer;
+    transition: transform .22s ease, background-color .2s ease;
+}
+
+.ms-toggle:hover {
+    background: rgba(13, 110, 253, .1);
+}
+
+.monitor-section.is-collapsed .ms-toggle {
+    transform: rotate(-90deg);
+}
+
+.monitor-section.is-collapsed .monitor-grid {
+    display: none;
+}
+
+.ms-label {
+    font-weight: 700;
+    font-size: .92rem;
+    color: var(--y2a-text);
+}
+
+.ms-count {
+    font-size: .72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--y2a-text-muted);
+    padding: .1rem .5rem;
+    border-radius: 1rem;
+    background: rgba(13, 110, 253, .08);
+}
+
+[data-theme="dark"] .ms-count {
+    background: rgba(77, 143, 253, .14);
+}
+
+[data-theme="dark"] .ms-toggle {
+    background: rgba(255, 255, 255, .05);
+    border-color: rgba(120, 150, 220, .24);
+    color: #cfd8e6;
+}
+
+/* 拖拽：手动排序时卡片可拖 */
+.monitor-grid.is-sortable .monitor-card {
+    cursor: grab;
+}
+
+.monitor-card.is-dragging {
+    opacity: .45;
+    transform: scale(.98);
+}
+
+/* 放置位置指示：目标卡上/下缘一道蓝色细条 */
+.monitor-card.drop-before::after,
+.monitor-card.drop-after::after {
+    content: "";
+    position: absolute;
+    left: .4rem;
+    right: .4rem;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #0d6efd, #5fe2ff);
+    box-shadow: 0 0 8px rgba(13, 110, 253, .6);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.monitor-card.drop-before::after {
+    top: -7px;
+}
+
+.monitor-card.drop-after::after {
+    bottom: -7px;
+}
+
+.monitor-section.drop-hover > .monitor-grid {
+    outline: 2px dashed rgba(13, 110, 253, .45);
+    outline-offset: 4px;
+    border-radius: 1rem;
+}
+
+/* 集合芯片（卡片徽章行里） */
+.mc-chip.is-group {
+    background: rgba(124, 92, 255, .12);
+    border-color: rgba(124, 92, 255, .26);
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+}
+
+[data-theme="dark"] .mc-chip.is-group {
+    background: rgba(154, 123, 255, .16);
+    border-color: rgba(154, 123, 255, .34);
+}
+
+/* 集合选择浮层 */
+.group-pop {
+    position: fixed;
+    z-index: 1080;
+    width: 15rem;
+    padding: .6rem;
+    border-radius: .8rem;
+    background: #fff;
+    border: 1px solid rgba(15, 23, 42, .1);
+    box-shadow: 0 18px 40px -18px rgba(15, 23, 42, .45);
+}
+
+.group-pop-title {
+    font-size: .72rem;
+    letter-spacing: .05em;
+    color: #6c757d;
+    margin-bottom: .4rem;
+}
+
+.group-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    max-height: 10rem;
+    overflow-y: auto;
+}
+
+.group-pop-item {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .34rem .5rem;
+    border-radius: .5rem;
+    border: 1px solid transparent;
+    background: rgba(13, 110, 253, .06);
+    color: #212529;
+    font-size: .82rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.group-pop-item:hover {
+    background: rgba(13, 110, 253, .14);
+}
+
+.group-pop-item.is-current {
+    border-color: rgba(13, 110, 253, .3);
+    color: #0d6efd;
+    font-weight: 600;
+}
+
+.group-pop-empty {
+    font-size: .78rem;
+    color: #6c757d;
+    padding: .3rem .1rem;
+}
+
+.group-pop-new {
+    display: flex;
+    gap: .4rem;
+    margin-top: .5rem;
+    padding-top: .5rem;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+}
+
+.group-pop-new input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: .3rem .5rem;
+    border-radius: .5rem;
+    border: 1px solid rgba(15, 23, 42, .16);
+    font-size: .82rem;
+    outline: none;
+}
+
+.group-pop-new input:focus {
+    border-color: rgba(13, 110, 253, .5);
+}
+
+.group-pop-save {
+    padding: .3rem .7rem;
+    border-radius: .5rem;
+    border: none;
+    background: linear-gradient(135deg, #0d6efd, #4b9bff);
+    color: #fff;
+    font-size: .8rem;
+    cursor: pointer;
+}
+
+[data-theme="dark"] .group-pop {
+    background: #232936;
+    border-color: rgba(120, 150, 220, .28);
+    box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .9);
+}
+
+[data-theme="dark"] .group-pop-title,
+[data-theme="dark"] .group-pop-empty {
+    color: #8b96a8;
+}
+
+[data-theme="dark"] .group-pop-item {
+    background: rgba(77, 143, 253, .1);
+    color: #cfd8e6;
+}
+
+[data-theme="dark"] .group-pop-item:hover {
+    background: rgba(77, 143, 253, .2);
+}
+
+[data-theme="dark"] .group-pop-item.is-current {
+    border-color: rgba(77, 143, 253, .4);
+    color: #9ecbff;
+}
+
+[data-theme="dark"] .group-pop-new {
+    border-top-color: rgba(120, 150, 220, .18);
+}
+
+[data-theme="dark"] .group-pop-new input {
+    background: rgba(255, 255, 255, .05);
+    border-color: rgba(120, 150, 220, .3);
+    color: #e4e7ec;
+}
+
 /* ---------- 窄屏导航菜单 ----------
    < 992px 时三横线是唯一导航入口（宽屏下 Bootstrap 会隐藏它，不存在重复）。
    但展开后是一整条蓝色横条，把正文整个推下去，看着像「另一个导航页」。

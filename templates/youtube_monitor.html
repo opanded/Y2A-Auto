@@ -32,10 +32,50 @@
         </div>
 
         {% if configs %}
-        <div class="monitor-grid">
+        <div class="monitor-toolbar" id="monitorToolbar">
+            <div class="mt-search">
+                <i class="bi bi-search"></i>
+                <input type="search" id="monitorSearch" maxlength="80"
+                       placeholder="搜索名称 / 关键词" autocomplete="off">
+            </div>
+            <div class="mt-chips" id="monitorStatusChips" role="group" aria-label="按状态筛选">
+                <button type="button" class="mt-chip is-active" data-status="all">全部 <b>{{ configs|length }}</b></button>
+                <button type="button" class="mt-chip" data-status="on">启用 <b>{{ configs|selectattr('enabled')|list|length }}</b></button>
+                <button type="button" class="mt-chip" data-status="off">停用 <b>{{ configs|rejectattr('enabled')|list|length }}</b></button>
+            </div>
+            <div class="mt-selects">
+                <label>排序
+                    <select id="monitorSort">
+                        <option value="manual">手动</option>
+                        <option value="name">名称</option>
+                        <option value="lastrun">最近运行</option>
+                        <option value="processed">已处理</option>
+                        <option value="enabled">启用优先</option>
+                    </select>
+                </label>
+                <label>分组
+                    <select id="monitorGroupBy">
+                        <option value="none">不分组</option>
+                        <option value="state">按状态</option>
+                        <option value="type">按类型</option>
+                        <option value="collection">按集合</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        {# 卡片池：JS 按「分组/排序/筛选」把卡片搬进下面的分区里。
+           保持服务端渲染的顺序（= 手动排序号），DOM 顺序就是拖拽的事实来源。 #}
+        <div class="monitor-grid is-hidden" id="monitorConfigGrid">
             {% for config in configs %}
             <article class="monitor-card{% if not config.enabled %} is-disabled{% endif %}"
-                     data-config-id="{{ config.id }}">
+                     data-config-id="{{ config.id }}"
+                     data-name="{{ config.name }}"
+                     data-enabled="{{ 1 if config.enabled else 0 }}"
+                     data-type="{{ 'channel' if config.monitor_type in ('channel_monitor', 'channel') else 'search' }}"
+                     data-group="{{ config.group_name or '' }}"
+                     data-last-run="{{ config.last_run_time or '' }}"
+                     data-processed="{{ config.historical_offset or 0 }}">
                 <header class="mc-head">
                     <div class="mc-title">
                         <span class="mc-name" title="{{ config.name }}">{{ config.name }}</span>
@@ -54,6 +94,11 @@
                                 <span class="badge bg-info text-dark">自动 {{ config.schedule_interval }}m</span>
                             {% else %}
                                 <span class="badge bg-warning text-dark">手动</span>
+                            {% endif %}
+                            {% if config.group_name %}
+                                <span class="mc-chip is-group" data-group-chip title="所属集合">
+                                    <i class="bi bi-collection"></i>{{ config.group_name }}
+                                </span>
                             {% endif %}
                         </div>
                     </div>
@@ -133,6 +178,10 @@
                         <a href="{{ url_for('youtube_monitor_config_edit', config_id=config.id) }}" class="btn btn-sm btn-outline-warning btn-icon" title="编辑">
                             <i class="bi bi-pencil"></i>
                         </a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary btn-icon"
+                                data-group-menu data-id="{{ config.id }}" title="归入集合">
+                            <i class="bi bi-collection"></i>
+                        </button>
                         <form method="POST" action="{{ url_for('youtube_monitor_config_delete', config_id=config.id) }}" class="d-inline" onsubmit="return confirm('确定要删除监控配置 ' + {{ config.name|tojson }} + ' 吗？')">
                             <button type="submit" class="btn btn-sm btn-outline-danger btn-icon" title="删除">
                                 <i class="bi bi-trash"></i>
@@ -142,6 +191,19 @@
                 </footer>
             </article>
             {% endfor %}
+        </div>
+
+        {# 分区容器：JS 按当前分组模式把卡片搬进来 #}
+        <div id="monitorSections"></div>
+
+        {# 集合选择浮层：全页共用一个，点哪张卡的集合按钮就贴到哪 #}
+        <div class="group-pop d-none" id="groupPop" role="dialog" aria-label="归入集合">
+            <div class="group-pop-title">归入集合</div>
+            <div class="group-pop-list" id="groupPopList"></div>
+            <div class="group-pop-new">
+                <input type="text" id="groupPopInput" maxlength="50" placeholder="新建集合…" autocomplete="off">
+                <button type="button" class="group-pop-save" id="groupPopSave">保存</button>
+            </div>
         </div>
         {% else %}
         <div class="alert alert-info">
@@ -294,5 +356,387 @@ function bindMonitorRunForms() {
 
 
 document.addEventListener('DOMContentLoaded', bindMonitorRunForms);
+
+
+/* ============================================================
+   监控卡片视图：筛选 / 排序 / 分区堆叠 / 拖拽
+   ------------------------------------------------------------
+   卡片由服务端按手动排序号渲染进 #monitorConfigGrid（卡片池），
+   这里按当前视图状态把它们搬进 #monitorSections 的分区里：
+     - 筛选（搜索 + 状态）：不匹配的卡片 display:none，留在原地
+     - 排序：manual=池顺序（拖拽后的顺序），其余为自动排序
+     - 分组：不分组 / 按状态 / 按类型 / 按集合；分区可折叠
+     - 拖拽：仅手动排序时可拖；跨分区放下会同时改集合
+   视图状态存 localStorage，刷新后保持。
+   ============================================================ */
+(function monitorCardView() {
+    const pool = document.getElementById('monitorConfigGrid');
+    const host = document.getElementById('monitorSections');
+    if (!pool || !host) return;
+
+    const VIEW_KEY = 'y2a-monitor-view';
+    const COLLAPSE_KEY = 'y2a-monitor-collapsed';
+    const state = Object.assign(
+        { q: '', status: 'all', sort: 'manual', group: 'none' },
+        JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')
+    );
+
+    const searchEl = document.getElementById('monitorSearch');
+    const chipWrap = document.getElementById('monitorStatusChips');
+    const sortSel = document.getElementById('monitorSort');
+    const groupSel = document.getElementById('monitorGroupBy');
+    if (!searchEl || !chipWrap || !sortSel || !groupSel) return;
+
+    /* 首屏时卡片还在卡片池（#monitorConfigGrid）里，渲染后全部搬进分区，
+       所以全局取，而不是只在 host 里找。 */
+    const allCards = () => [...document.querySelectorAll('.monitor-card')];
+    let manualOrder = allCards().map(c => c.dataset.configId); // 池顺序 = 手动排序事实来源
+
+    const saveView = () => localStorage.setItem(VIEW_KEY, JSON.stringify(state));
+    const collapsedMap = () => JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '{}');
+
+    function matches(card) {
+        if (state.status === 'on' && card.dataset.enabled !== '1') return false;
+        if (state.status === 'off' && card.dataset.enabled !== '0') return false;
+        if (state.q) {
+            const hay = (card.dataset.name + ' ' + (card.dataset.group || '')).toLowerCase();
+            if (!hay.includes(state.q.toLowerCase())) return false;
+        }
+        return true;
+    }
+
+    function sortList(list) {
+        if (state.sort === 'manual') {
+            return list.slice().sort((a, b) =>
+                manualOrder.indexOf(a.dataset.configId) - manualOrder.indexOf(b.dataset.configId));
+        }
+        const copy = list.slice();
+        if (state.sort === 'name') {
+            copy.sort((a, b) => (a.dataset.name || '').localeCompare(b.dataset.name || '', 'zh'));
+        } else if (state.sort === 'lastrun') {
+            copy.sort((a, b) => (b.dataset.lastRun || '').localeCompare(a.dataset.lastRun || ''));
+        } else if (state.sort === 'processed') {
+            copy.sort((a, b) => (parseInt(b.dataset.processed, 10) || 0) - (parseInt(a.dataset.processed, 10) || 0));
+        } else if (state.sort === 'enabled') {
+            copy.sort((a, b) => (b.dataset.enabled - a.dataset.enabled) ||
+                manualOrder.indexOf(a.dataset.configId) - manualOrder.indexOf(b.dataset.configId));
+        }
+        return copy;
+    }
+
+    /* 分区定义：返回 [{key, label}]，key 用于 data-key 与集合名 */
+    function bucketDefs(list) {
+        if (state.group === 'state') {
+            return [
+                { key: '__on', label: '启用中' },
+                { key: '__off', label: '已停用' },
+            ];
+        }
+        if (state.group === 'type') {
+            return [
+                { key: '__channel', label: '频道监控' },
+                { key: '__search', label: '全网搜索' },
+            ];
+        }
+        if (state.group === 'collection') {
+            const seen = new Set();
+            const defs = [];
+            list.forEach(c => {
+                const key = c.dataset.group || '';
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    defs.push({ key, label: key || '未分组' });
+                }
+            });
+            return defs;
+        }
+        return [{ key: '__all', label: '' }];
+    }
+
+    function bucketKeyOf(card) {
+        if (state.group === 'state') return card.dataset.enabled === '1' ? '__on' : '__off';
+        if (state.group === 'type') return card.dataset.type === 'channel' ? '__channel' : '__search';
+        if (state.group === 'collection') return card.dataset.group || '';
+        return '__all';
+    }
+
+    function renderSections() {
+        const master = sortList(allCards());
+        const defs = bucketDefs(master);
+        const visibleCount = {};
+        master.forEach(c => {
+            if (matches(c)) {
+                const k = bucketKeyOf(c);
+                visibleCount[k] = (visibleCount[k] || 0) + 1;
+            }
+        });
+
+        host.innerHTML = '';
+        const collapsed = collapsedMap();
+        const single = defs.length === 1;
+
+        defs.forEach(def => {
+            const cards = master.filter(c => bucketKeyOf(c) === def.key);
+            if (!cards.length) return;
+
+            const section = document.createElement('section');
+            section.className = 'monitor-section';
+            section.dataset.key = def.key;
+            if (!single) {
+                if (collapsed[def.key]) section.classList.add('is-collapsed');
+                const head = document.createElement('header');
+                head.className = 'monitor-section-head';
+                head.innerHTML =
+                    '<button type="button" class="ms-toggle" aria-label="折叠分区">' +
+                    '<i class="bi bi-chevron-down"></i></button>' +
+                    '<span class="ms-label">' + (def.label || '全部') + '</span>' +
+                    '<span class="ms-count">' + (visibleCount[def.key] || 0) + '/' + cards.length + '</span>';
+                head.querySelector('.ms-toggle').addEventListener('click', () => {
+                    section.classList.toggle('is-collapsed');
+                    const map = collapsedMap();
+                    if (section.classList.contains('is-collapsed')) map[def.key] = true;
+                    else delete map[def.key];
+                    localStorage.setItem(COLLAPSE_KEY, JSON.stringify(map));
+                });
+                section.appendChild(head);
+            }
+
+            const grid = document.createElement('div');
+            grid.className = 'monitor-grid';
+            if (state.sort === 'manual') grid.classList.add('is-sortable');
+            cards.forEach(c => {
+                c.classList.toggle('is-hidden', !matches(c));
+                grid.appendChild(c);
+            });
+            section.appendChild(grid);
+            if (single || visibleCount[def.key]) host.appendChild(section);
+        });
+    }
+
+    /* ---------- 控件 ---------- */
+    searchEl.value = state.q;
+    sortSel.value = state.sort;
+    groupSel.value = state.group;
+    chipWrap.querySelectorAll('.mt-chip').forEach(ch => {
+        ch.classList.toggle('is-active', ch.dataset.status === state.status);
+        ch.addEventListener('click', () => {
+            state.status = ch.dataset.status;
+            chipWrap.querySelectorAll('.mt-chip').forEach(x => x.classList.toggle('is-active', x === ch));
+            saveView();
+            renderSections();
+        });
+    });
+    let searchTimer = null;
+    searchEl.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+            state.q = searchEl.value.trim();
+            saveView();
+            renderSections();
+        }, 150);
+    });
+    sortSel.addEventListener('change', () => {
+        state.sort = sortSel.value;
+        saveView();
+        renderSections();
+    });
+    groupSel.addEventListener('change', () => {
+        state.group = groupSel.value;
+        saveView();
+        renderSections();
+    });
+
+    /* ---------- 集合浮层 ---------- */
+    const pop = document.getElementById('groupPop');
+    const popList = document.getElementById('groupPopList');
+    const popInput = document.getElementById('groupPopInput');
+    const popSave = document.getElementById('groupPopSave');
+    let popCard = null;
+
+    function closePop() {
+        pop.classList.add('d-none');
+        popCard = null;
+    }
+    document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('d-none') &&
+            !pop.contains(e.target) &&
+            !(e.target.closest && e.target.closest('[data-group-menu]'))) closePop();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closePop();
+    });
+
+    function existingGroups() {
+        const seen = new Set();
+        allCards().forEach(c => { if (c.dataset.group) seen.add(c.dataset.group); });
+        return [...seen];
+    }
+
+    function openPop(card, anchor) {
+        popCard = card;
+        popList.innerHTML = '';
+        const groups = existingGroups();
+        const current = card.dataset.group || '';
+
+        const mk = (label, value, isCurrent) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'group-pop-item' + (isCurrent ? ' is-current' : '');
+            b.innerHTML = '<i class="bi bi-collection"></i>' + label;
+            b.addEventListener('click', () => saveGroup(card, value));
+            return b;
+        };
+        if (current) popList.appendChild(mk('移出集合', '', true));
+        groups.forEach(g => {
+            if (g !== current) popList.appendChild(mk(g, g, false));
+        });
+        if (!groups.length && !current) {
+            popList.innerHTML = '<div class="group-pop-empty">还没有集合，在下面输入名字创建第一个。</div>';
+        }
+
+        popInput.value = '';
+        pop.classList.remove('d-none');
+        const r = anchor.getBoundingClientRect();
+        pop.style.visibility = 'hidden';
+        pop.style.left = '0px';
+        pop.style.top = '0px';
+        requestAnimationFrame(() => {
+            const pw = pop.offsetWidth, ph = pop.offsetHeight;
+            let x = Math.min(r.left, window.innerWidth - pw - 12);
+            let y = r.bottom + 6;
+            if (y + ph > window.innerHeight - 8) y = r.top - ph - 6;
+            pop.style.left = Math.max(8, x) + 'px';
+            pop.style.top = Math.max(8, y) + 'px';
+            pop.style.visibility = 'visible';
+        });
+    }
+
+    async function saveGroup(card, name) {
+        try {
+            const resp = await fetch('/youtube_monitor/set_group', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ config_id: parseInt(card.dataset.configId, 10), group_name: name }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) throw new Error(data.message || '保存失败');
+            card.dataset.group = data.group_name || '';
+            const badges = card.querySelector('.mc-badges');
+            let chip = badges.querySelector('[data-group-chip]');
+            if (card.dataset.group) {
+                if (!chip) {
+                    chip = document.createElement('span');
+                    chip.className = 'mc-chip is-group';
+                    chip.dataset.groupChip = '';
+                    chip.title = '所属集合';
+                    badges.appendChild(chip);
+                }
+                chip.innerHTML = '<i class="bi bi-collection"></i>' + card.dataset.group;
+            } else if (chip) {
+                chip.remove();
+            }
+            closePop();
+            renderSections();
+            if (typeof showAlert === 'function') {
+                showAlert('success', data.group_name ? ('已归入集合「' + data.group_name + '」') : '已移出集合');
+            }
+        } catch (err) {
+            if (typeof showAlert === 'function') showAlert('danger', err.message || '保存集合失败');
+        }
+    }
+
+    host.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-group-menu]');
+        if (!btn) return;
+        const card = btn.closest('.monitor-card');
+        if (card) openPop(card, btn);
+    });
+    popSave.addEventListener('click', () => {
+        const name = popInput.value.trim();
+        if (popCard && name) saveGroup(popCard, name);
+    });
+    popInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const name = popInput.value.trim();
+            if (popCard && name) saveGroup(popCard, name);
+        }
+    });
+
+    /* ---------- 拖拽排序 / 跨堆移动 ---------- */
+    let dragCard = null;
+
+    host.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('.monitor-card');
+        if (!card || state.sort !== 'manual') { e.preventDefault(); return; }
+        dragCard = card;
+        card.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', card.dataset.configId); } catch (err) {}
+    });
+
+    host.addEventListener('dragover', (e) => {
+        if (!dragCard) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        host.querySelectorAll('.drop-before,.drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+        host.querySelectorAll('.monitor-section').forEach(s => s.classList.remove('drop-hover'));
+        const overCard = e.target.closest('.monitor-card');
+        if (overCard && overCard !== dragCard) {
+            const r = overCard.getBoundingClientRect();
+            const before = (e.clientY - r.top) < r.height / 2;
+            overCard.classList.add(before ? 'drop-before' : 'drop-after');
+        } else {
+            const section = e.target.closest('.monitor-section');
+            if (section) section.classList.add('drop-hover');
+        }
+    });
+
+    host.addEventListener('drop', (e) => {
+        if (!dragCard) return;
+        e.preventDefault();
+        const beforeCard = host.querySelector('.drop-before');
+        const afterCard = host.querySelector('.drop-after');
+        const hoverSection = e.target.closest('.monitor-section');
+        if (beforeCard) beforeCard.parentNode.insertBefore(dragCard, beforeCard);
+        else if (afterCard) afterCard.parentNode.insertBefore(dragCard, afterCard.nextSibling);
+        else if (hoverSection) hoverSection.querySelector('.monitor-grid').appendChild(dragCard);
+        else if (dragCard.parentNode) dragCard.parentNode.appendChild(dragCard);
+    });
+
+    host.addEventListener('dragend', async () => {
+        if (!dragCard) return;
+        dragCard.classList.remove('is-dragging');
+        host.querySelectorAll('.drop-before,.drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+        host.querySelectorAll('.monitor-section').forEach(s => s.classList.remove('drop-hover'));
+
+        const card = dragCard;
+        dragCard = null;
+
+        // 跨堆放下：分区 key 即集合名（仅按集合分组时有意义）
+        if (state.group === 'collection') {
+            const section = card.closest('.monitor-section');
+            if (section) {
+                const key = section.dataset.key === '__all' ? '' : (section.dataset.key || '');
+                if ((card.dataset.group || '') !== key) {
+                    await saveGroup(card, key);   // 内部会重渲染分区
+                }
+            }
+        }
+
+        // DOM 顺序即新顺序；「未分组」分区的 key 是 ''，一并处理
+        manualOrder = allCards().map(c => c.dataset.configId);
+        try {
+            await fetch('/youtube_monitor/reorder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order: manualOrder.map(Number) }),
+            });
+        } catch (err) { /* 网络抖动时本地顺序仍在，下次拖拽再试 */ }
+        if (state.group !== 'collection') renderSections();
+    });
+
+    renderSections();
+})();
 </script>
 {% endblock %}

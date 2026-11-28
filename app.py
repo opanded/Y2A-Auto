@@ -4399,8 +4399,50 @@ def youtube_monitor_restore_configs():
 def youtube_monitor_reset_offset(config_id):
     """重置频道监控的视频偏移量"""
     youtube_monitor.reset_historical_offset(config_id)
-    
+
     return redirect(url_for('youtube_monitor_index'))
+
+@app.route('/youtube_monitor/reorder', methods=['POST'])
+@login_required
+def youtube_monitor_reorder():
+    """保存监控卡片的拖拽排序（JSON：{order: [config_id, ...]}）
+
+    列表顺序即卡片顺序；未出现在列表里的配置排后面，保持原有相对顺序。
+    """
+    data = request.get_json(silent=True) or {}
+    order = data.get('order')
+    if not isinstance(order, list):
+        return jsonify({'success': False, 'message': 'order 必须是配置 ID 数组'}), 400
+    try:
+        updated = youtube_monitor.set_config_order(order)
+        return jsonify({'success': True, 'updated': updated})
+    except Exception as e:
+        logger.error(f"保存监控卡片排序失败: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/youtube_monitor/set_group', methods=['POST'])
+@login_required
+def youtube_monitor_set_group():
+    """把监控卡片归入一个集合（JSON：{config_id, group_name}；空串=移出）"""
+    data = request.get_json(silent=True) or {}
+    try:
+        config_id = int(data.get('config_id') or 0)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'message': 'config_id 无效'}), 400
+    if config_id <= 0:
+        return jsonify({'success': False, 'message': 'config_id 无效'}), 400
+
+    group_name = str(data.get('group_name') or '').strip()
+    if len(group_name) > 50:
+        return jsonify({'success': False, 'message': '集合名最长 50 字'}), 400
+
+    try:
+        saved = youtube_monitor.set_config_group(config_id, group_name)
+        return jsonify({'success': True, 'group_name': saved})
+    except Exception as e:
+        logger.error(f"保存监控卡片集合失败: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
 
 @app.route('/api/cookies/sync', methods=['POST'])
 @login_required

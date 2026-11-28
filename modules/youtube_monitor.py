@@ -122,6 +122,10 @@ MONITOR_CONFIG_FIELD_DEFAULTS: Dict[str, Any] = {
     # 12 个配置串行根本跑不进 15 分钟窗口。
     'historical_max_videos': 0,
     'video_types': 'video,short,live',
+    # 卡片视图：所属集合（空串=未分组）与手动排序号。编辑表单不包含它们，
+    # 走专门的 set_group / reorder 接口维护；这里给默认值保证整行读写不缺列。
+    'group_name': '',
+    'sort_order': None,
 }
 
 MONITOR_CONFIG_DB_FIELDS: Tuple[str, ...] = tuple(MONITOR_CONFIG_FIELD_DEFAULTS.keys())
@@ -288,6 +292,32 @@ class YouTubeMonitor:
             # 否则大频道翻全量会把一轮拖到 40 分钟以上。
             try:
                 cursor.execute("ALTER TABLE monitor_configs ADD COLUMN historical_max_videos INTEGER DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
+
+            # 卡片视图：自定义集合名（空串=未分组）与手动排序号。
+            # 排序号首次迁移时按 created_time 倒序铺底（最新=1），保持迁移前的可见顺序；
+            # 之后由拖拽排序维护。
+            try:
+                cursor.execute("ALTER TABLE monitor_configs ADD COLUMN group_name TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+            try:
+                cursor.execute("ALTER TABLE monitor_configs ADD COLUMN sort_order INTEGER")
+            except sqlite3.OperationalError:
+                pass
+            try:
+                # 单独执行：ALTER 第二次起会因列已存在抛错，若写在同一个 try 里
+                # 首次中断后补号就永远不会跑。
+                cursor.execute('''
+                    UPDATE monitor_configs SET sort_order = (
+                        SELECT COUNT(*) FROM monitor_configs c2
+                        WHERE IFNULL(c2.created_time, '') > IFNULL(monitor_configs.created_time, '')
+                           OR (IFNULL(c2.created_time, '') = IFNULL(monitor_configs.created_time, '')
+                               AND c2.id < monitor_configs.id)
+                    ) + 1
+                    WHERE sort_order IS NULL
+                ''')
             except sqlite3.OperationalError:
                 pass
             
@@ -675,8 +705,13 @@ class YouTubeMonitor:
                 cursor = conn.cursor()
 
                 config_id = self._insert_monitor_config_record(cursor, config_data)
+                # 新配置补一个排序号（=id），否则 NULL 会在卡片排序里落到最前
+                cursor.execute(
+                    'UPDATE monitor_configs SET sort_order = id WHERE id = ? AND sort_order IS NULL',
+                    (config_id,)
+                )
                 conn.commit()
-                
+
                 # 如果为频道监控的持续跟进最新模式，则在创建时将基准时间设为当前时间
                 try:
                     is_channel_monitor = bool(config_data.get('channel_ids') and str(config_data.get('channel_ids')).strip())
@@ -773,10 +808,14 @@ class YouTubeMonitor:
             logger.error(f"删除配置文件失败: {str(e)}")
 
     def get_monitor_configs(self):
-        """获取所有监控配置"""
+        """获取所有监控配置（按卡片手动排序号，未设置的最后）"""
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
-            cursor.execute('SELECT * FROM monitor_configs ORDER BY created_time DESC')
+            cursor.execute('''
+                SELECT * FROM monitor_configs
+                ORDER BY CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END,
+                         sort_order ASC, id ASC
+            ''')
 
             columns = [description[0] for description in cursor.description]
             configs = []
@@ -785,6 +824,55 @@ class YouTubeMonitor:
                 configs.append(config)
 
             return configs
+
+    def set_config_group(self, config_id, group_name):
+        """把配置归入一个集合；空串表示移出集合。
+
+        集合只是配置上的一个标签（不建单独的表），界面按它分区堆叠。
+        """
+        name = str(group_name or '').strip()[:50]
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                'UPDATE monitor_configs SET group_name = ?, updated_time = CURRENT_TIMESTAMP WHERE id = ?',
+                (name, config_id)
+            )
+        return name
+
+    def set_config_order(self, ordered_ids):
+        """按给定顺序写 sort_order；未列出的配置排在后面，保持原相对顺序。
+
+        返回写入的数量。整个列表一次提交——拖拽一次只动一张卡，
+        但全量写入让「恢复默认顺序」（按 id 重排）也走同一条路。
+        """
+        seen = set()
+        ids = []
+        for raw in ordered_ids or []:
+            try:
+                cid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if cid > 0 and cid not in seen:
+                seen.add(cid)
+                ids.append(cid)
+        if not ids:
+            return 0
+
+        placeholders = ','.join('?' for _ in ids)
+        with sqlite3.connect(self.db_path) as conn:
+            remaining = [
+                row[0] for row in conn.execute(
+                    f'SELECT id FROM monitor_configs WHERE id NOT IN ({placeholders}) '
+                    'ORDER BY CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END, sort_order ASC, id ASC',
+                    ids
+                )
+            ]
+            seq = 1
+            for cid in ids + remaining:
+                conn.execute(
+                    'UPDATE monitor_configs SET sort_order = ? WHERE id = ?', (seq, cid)
+                )
+                seq += 1
+        return len(ids) + len(remaining)
 
     def get_monitor_config(self, config_id):
         """获取指定监控配置"""
@@ -844,6 +932,10 @@ class YouTubeMonitor:
                     # 调用方漏传标题过滤字段时沿用旧值，避免静默清空过滤条件（Issue #158 review）
                     'title_keywords': (old_config or {}).get('title_keywords') or '',
                     'title_match_mode': (old_config or {}).get('title_match_mode') or 'any',
+                    # 编辑表单不包含卡片视图字段；漏传时沿用旧值，
+                    # 否则每次保存配置都会把集合和手动排序抹掉。
+                    'group_name': (old_config or {}).get('group_name') or '',
+                    'sort_order': (old_config or {}).get('sort_order'),
                 }
                 self._update_monitor_config_record(cursor, config_id, config_data, update_field_defaults)
                 
