@@ -91,7 +91,58 @@
 
 /* 顶部导航保持品牌蓝，深色下略压暗避免刺眼 */
 [data-theme="dark"] header .navbar {
-    background: linear-gradient(120deg, #1b4fa8, #123a7d) !important;
+    background-color: rgba(20, 25, 33, .72) !important;
+    border-bottom-color: rgba(120, 150, 220, .14);
+    box-shadow: 0 8px 24px -18px rgba(0, 0, 0, .8);
+}
+
+[data-theme="dark"] .navbar .nav-link {
+    color: var(--y2a-text-muted);
+}
+
+[data-theme="dark"] .navbar .nav-link:hover {
+    color: var(--y2a-text);
+    background: rgba(120, 150, 220, .14);
+}
+
+[data-theme="dark"] .navbar .nav-link.active {
+    color: #9ecbff;
+    background: rgba(77, 143, 253, .18);
+}
+
+[data-theme="dark"] .navbar-brand {
+    color: var(--y2a-text);
+}
+
+[data-theme="dark"] .brand-name {
+    color: var(--y2a-text);
+}
+
+[data-theme="dark"] .navbar-toggler-icon {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28158,203,255,0.8%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
+}
+
+[data-theme="dark"] .navbar-logout-btn {
+    color: var(--y2a-text-muted);
+    border-color: var(--y2a-border);
+}
+
+[data-theme="dark"] .navbar-logout-btn:hover,
+[data-theme="dark"] .navbar-logout-btn:focus {
+    color: #ff8a85;
+    background: rgba(248, 81, 73, .12);
+    border-color: rgba(248, 81, 73, .4);
+}
+
+[data-theme="dark"] .theme-toggle {
+    border-color: var(--y2a-border);
+    color: var(--y2a-text-muted);
+}
+
+[data-theme="dark"] .theme-toggle:hover {
+    color: #9ecbff;
+    background: rgba(77, 143, 253, .14);
+    border-color: rgba(77, 143, 253, .4);
 }
 
 [data-theme="dark"] .footer {

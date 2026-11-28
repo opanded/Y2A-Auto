@@ -39,12 +39,13 @@
 </head>
 <body>
     <header>
-        <nav class="navbar navbar-expand-lg navbar-dark">
+        <nav class="navbar navbar-expand-lg navbar-light">
             <div class="container navbar-shell">
                 <a class="navbar-brand d-flex align-items-center" href="{{ url_for('index') }}">
-                    <img class="brand-mark" src="{{ url_for('static', filename='img/brand-mark.svg') }}"
-                         alt="" aria-hidden="true" width="26" height="26">
-                    <span>Y2A-Auto</span>
+                    <span class="brand-tile"><img class="brand-mark"
+                         src="{{ url_for('static', filename='img/brand-mark.svg') }}"
+                         alt="" aria-hidden="true" width="19" height="19"></span>
+                    <span class="brand-name">Y2A-Auto</span>
                 </a>
                 <div class="navbar-utility ms-auto d-flex align-items-center gap-2">
                     <button class="theme-toggle" type="button" id="themeToggle"

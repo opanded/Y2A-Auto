@@ -153,24 +153,50 @@ body {
 
 /* ---------- 导航栏：保留品牌蓝，加一层纵向光泽 ---------- */
 header .navbar {
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 55%);
-    background-blend-mode: soft-light;
-    box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 6px 18px -10px rgba(8, 30, 80, .5);
-    backdrop-filter: saturate(120%);
+    padding-top: .5rem;
+    padding-bottom: .5rem;
+    background-color: rgba(255, 255, 255, .78);
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    border-bottom: 1px solid rgba(15, 23, 42, .08);
+    box-shadow: 0 8px 24px -18px rgba(15, 23, 42, .35);
 }
 
-.navbar-brand {
+.brand-tile {
+    width: 2.05rem;
+    height: 2.05rem;
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
-    gap: .5rem;
+    justify-content: center;
+    border-radius: .62rem;
+    background: linear-gradient(135deg, #0d6efd, #4b9bff);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 14px -8px rgba(13, 110, 253, .7);
 }
 
-.navbar-brand .brand-mark {
-    width: 1.65rem;
-    height: 1.65rem;
+.brand-tile .brand-mark {
+    width: 1.2rem;
+    height: 1.2rem;
     flex: 0 0 auto;
     color: #ffffff;
-    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .28));
+    filter: none;
+}
+
+.brand-name {
+    color: var(--y2a-text);
+}
+
+/* 主题切换按钮：浅色主题下的幽灵样式（深色在 theme-dark.css） */
+.theme-toggle {
+    border: 1px solid var(--y2a-border);
+    color: var(--y2a-text-muted);
+    background: transparent;
+}
+
+.theme-toggle:hover {
+    color: var(--y2a-text);
+    background: rgba(13, 110, 253, .08);
+    border-color: rgba(13, 110, 253, .3);
 }
 
 /* ---------- 按钮：轻微内高光，避免纯色扁平 ---------- */
@@ -1415,11 +1441,11 @@ tbody.task-section-body.drop-hover > tr.task-section-head-row > td {
         z-index: 1050;
         padding: .35rem;
         border-radius: .75rem;
-        background: rgba(16, 42, 90, .92);
+        background: rgba(255, 255, 255, .94);
         backdrop-filter: blur(14px) saturate(160%);
         -webkit-backdrop-filter: blur(14px) saturate(160%);
-        border: 1px solid rgba(255, 255, 255, .16);
-        box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .7);
+        border: 1px solid rgba(15, 23, 42, .12);
+        box-shadow: 0 18px 40px -18px rgba(15, 23, 42, .5);
     }
 
     .navbar-shell .navbar-collapse .navbar-nav {
@@ -1431,9 +1457,13 @@ tbody.task-section-body.drop-hover > tr.task-section-head-row > td {
         border-radius: .5rem;
     }
 
-    .navbar-shell .navbar-collapse .nav-link:hover,
+    .navbar-shell .navbar-collapse .nav-link:hover {
+        background: rgba(13, 110, 253, .08);
+    }
+
     .navbar-shell .navbar-collapse .nav-link.active {
-        background: rgba(255, 255, 255, .12);
+        background: rgba(13, 110, 253, .12);
+        color: #0d6efd;
     }
 
     [data-theme="dark"] .navbar-shell .navbar-collapse {
