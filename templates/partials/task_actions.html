@@ -88,6 +88,10 @@
         <a href="{{ url_for('edit_task', task_id=task_id) }}" class="task-btn is-ghost">
             <i class="bi bi-pencil"></i><span>编辑</span>
         </a>
+        <button type="button" class="task-btn is-ghost" data-group-menu data-id="{{ task_id }}"
+                title="归入集合（在列表页分区堆叠用）">
+            <i class="bi bi-collection"></i><span>集合</span>
+        </button>
         <button type="button" class="task-btn is-ghost is-danger"
                 data-task-id="{{ task_id }}" data-task-title="{{ task_title }}"
                 onclick="confirmDelete(this.dataset.taskId, this.dataset.taskTitle)">
@@ -103,6 +107,10 @@
     <a href="{{ url_for('edit_task', task_id=task_id) }}" class="btn btn-sm btn-outline-primary d-flex align-items-center justify-content-center task-action-btn">
         <i class="bi bi-pencil me-1"></i> 编辑
     </a>
+    <button type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center justify-content-center task-action-btn"
+            data-group-menu data-id="{{ task_id }}" title="归入集合（在列表页分区堆叠用）">
+        <i class="bi bi-collection"></i>
+    </button>
     <button type="button" class="btn btn-sm btn-outline-danger d-flex align-items-center justify-content-center task-action-btn"
             data-task-id="{{ task_id }}" data-task-title="{{ task_title }}"
             onclick="confirmDelete(this.dataset.taskId, this.dataset.taskTitle)">

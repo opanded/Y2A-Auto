@@ -142,8 +142,19 @@ class UploadProgressDomTests(unittest.TestCase):
         src = self._read('tasks.html')
         self.assertIn('manualUploadState', src)
         self.assertIn('restoreManualUploadIndicators', src)
-        # 三个会替换 DOM 的地方都要调用恢复
-        self.assertIn('restoreManualUploadIndicators();\n    }', src.replace('\r\n', '\n'))
+        # 两个会替换 DOM 的地方都要调用恢复（恢复后还要重排集合分区）
+        self.assertIn(
+            'restoreManualUploadIndicators();\n'
+            '            if (window.taskView) window.taskView.scheduleRender();\n'
+            '        }',
+            src.replace('\r\n', '\n'),
+        )
+        self.assertIn(
+            'restoreManualUploadIndicators();\n'
+            '        if (window.taskView) window.taskView.render();\n'
+            '    }',
+            src.replace('\r\n', '\n'),
+        )
         occurrences = src.count('restoreManualUploadIndicators()')
         self.assertGreaterEqual(occurrences, 3,
                                 '行替换 / 整块替换 / 定义处都应出现，实际只有 %d 处' % occurrences)

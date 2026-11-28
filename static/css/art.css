@@ -788,6 +788,168 @@ header .navbar {
     opacity: .7;
 }
 
+/* ---------- 任务列表视图：工具栏 / 分区 / 拖拽 ---------- */
+.task-view-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .4rem .9rem;
+    padding: .5rem .75rem;
+    margin-bottom: .8rem;
+    border-radius: .8rem;
+    background-color: rgba(255, 255, 255, .5);
+    border: 1px solid rgba(255, 255, 255, .65);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 10px 24px -20px rgba(13, 110, 253, .55);
+}
+
+[data-theme="dark"] .task-view-bar {
+    background-color: rgba(30, 35, 44, .55);
+    border-color: rgba(120, 150, 220, .18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.tvb-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .4rem .9rem;
+    font-size: .78rem;
+    color: var(--y2a-text-muted);
+}
+
+.tvb-group select {
+    padding: .24rem .5rem;
+    border-radius: .5rem;
+    border: 1px solid rgba(13, 110, 253, .22);
+    background: rgba(255, 255, 255, .6);
+    color: var(--y2a-text);
+    font-size: .8rem;
+}
+
+[data-theme="dark"] .tvb-group select {
+    background: rgba(30, 35, 44, .8);
+    border-color: rgba(120, 150, 220, .28);
+    color: #cfd8e6;
+}
+
+.tvb-count {
+    font-size: .74rem;
+}
+
+/* 表格分区头：一行占满的小节标题 */
+tr.task-section-head-row > td {
+    padding: .45rem .6rem !important;
+    background: rgba(13, 110, 253, .05);
+    border-top: 1px solid rgba(13, 110, 253, .12) !important;
+    border-bottom: 1px solid rgba(13, 110, 253, .12) !important;
+}
+
+[data-theme="dark"] tr.task-section-head-row > td {
+    background: rgba(77, 143, 253, .08);
+    border-top-color: rgba(120, 150, 220, .18) !important;
+    border-bottom-color: rgba(120, 150, 220, .18) !important;
+}
+
+tr.task-section-head-row .ms-toggle,
+tr.task-section-head-row .ms-label,
+tr.task-section-head-row .ms-count {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+}
+
+tr.task-section-head-row .ms-toggle {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: .5rem;
+}
+
+tbody.task-section-body.is-collapsed tr:not(.task-section-head-row) {
+    display: none;
+}
+
+/* 集合芯片（行内 + 卡片） */
+.task-group-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .22rem;
+    padding: .08rem .45rem;
+    margin-top: .2rem;
+    border-radius: 2rem;
+    font-size: .72rem;
+    line-height: 1.5;
+    color: var(--y2a-text);
+    background: rgba(124, 92, 255, .12);
+    border: 1px solid rgba(124, 92, 255, .26);
+}
+
+[data-theme="dark"] .task-group-chip {
+    color: #cfd8e6;
+    background: rgba(154, 123, 255, .16);
+    border-color: rgba(154, 123, 255, .34);
+}
+
+/* 拖拽：表格行的放置指示用上下边框（tr 上伪元素不可靠） */
+tr[draggable="true"] {
+    cursor: grab;
+}
+
+tr.task-section-body-row,
+tr[data-task-id].is-dragging {
+    opacity: .45;
+}
+
+tr[data-task-id].drop-before > td {
+    border-top: 2px solid #0d6efd !important;
+}
+
+tr[data-task-id].drop-after > td {
+    border-bottom: 2px solid #0d6efd !important;
+}
+
+tbody.task-section-body.drop-hover > tr.task-section-head-row > td {
+    outline: 2px dashed rgba(13, 110, 253, .45);
+    outline-offset: -2px;
+}
+
+/* 卡片的放置指示沿用监控页的细条（.monitor-card.drop-*）；
+   任务卡片是 .task-card，这里补上同样的规则 */
+.task-card.drop-before::after,
+.task-card.drop-after::after {
+    content: "";
+    position: absolute;
+    left: .4rem;
+    right: .4rem;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #0d6efd, #5fe2ff);
+    box-shadow: 0 0 8px rgba(13, 110, 253, .6);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.task-card {
+    position: relative;
+}
+
+.task-card.drop-before::after {
+    top: -5px;
+}
+
+.task-card.drop-after::after {
+    bottom: -5px;
+}
+
+.monitor-grid.is-sortable .task-card,
+#taskCardSections .monitor-grid .task-card {
+    cursor: grab;
+}
+
+.task-card.is-dragging {
+    opacity: .45;
+    transform: scale(.98);
+}
+
 /* ---------- 监控卡片视图：工具栏 / 分区 / 拖拽 ---------- */
 .is-hidden {
     display: none !important;

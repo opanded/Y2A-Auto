@@ -331,6 +331,8 @@ _TASK_FIELDS = (
     'selected_partition_id_bilibili', 'recommended_partition_id_bilibili',
     'tags_generated', 'acfun_upload_response', 'bilibili_upload_response',
     'cover_path_local', 'video_path_local',
+    # 卡片视图：集合标签与手动排序号（列表页分区/排序用）
+    'group_name', 'sort_order',
 )
 
 

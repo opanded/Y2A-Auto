@@ -1757,10 +1757,22 @@ def init_db():
     try:
         cursor.execute("PRAGMA table_info(tasks)")
         columns = [row[1] for row in cursor.fetchall()]
-        
+
         if 'upload_progress' not in columns:
             cursor.execute("ALTER TABLE tasks ADD COLUMN upload_progress TEXT")
             logger.info("数据库升级：添加upload_progress字段")
+            conn.commit()
+
+        # 卡片视图：自定义集合（空串=未分组）与手动排序号。
+        # 由任务列表的集合菜单/拖拽经专门接口维护，编辑表单不包含它们。
+        if 'group_name' not in columns:
+            cursor.execute("ALTER TABLE tasks ADD COLUMN group_name TEXT DEFAULT ''")
+            logger.info("数据库升级：添加group_name字段")
+            conn.commit()
+
+        if 'sort_order' not in columns:
+            cursor.execute("ALTER TABLE tasks ADD COLUMN sort_order INTEGER")
+            logger.info("数据库升级：添加sort_order字段")
             conn.commit()
 
         if 'subtitle_qc_failed' not in columns:
@@ -2193,6 +2205,10 @@ def update_task(task_id, silent=False, **kwargs):
         'asr_warning_message': 'asr_warning_message = ?',
         'subtitle_warning_message': 'subtitle_warning_message = ?',
         'subtitle_quality_state': 'subtitle_quality_state = ?',
+        # 卡片视图字段：由 /tasks/set_group、/tasks/reorder 维护，
+        # 放进白名单只为让通用 update 不报错，业务路径不会写它们。
+        'group_name': 'group_name = ?',
+        'sort_order': 'sort_order = ?',
     }
 
     # 过滤掉不在白名单中的列
@@ -2451,7 +2467,8 @@ def get_upload_pace_status(config=None):
     }
 
 
-def get_tasks_paginated(page=1, per_page=20, status_filter=None, keyword=None):
+def get_tasks_paginated(page=1, per_page=20, status_filter=None, keyword=None,
+                        order=None):
     """获取分页任务信息。
 
     Args:
@@ -2460,6 +2477,8 @@ def get_tasks_paginated(page=1, per_page=20, status_filter=None, keyword=None):
         status_filter (str|None): 状态筛选。支持单状态（'failed'）或
             虚拟筛选组：'upload_pending'（待上传类）、'in_progress'（处理中类）。
         keyword (str|None): 标题关键词（同时匹配原文与译文）。
+        order (str|None): 'manual' 按手动排序号（拖拽置顶的在前），
+            其余按创建时间倒序。
 
     Returns:
         dict: 包含 tasks / total / page / per_page / total_pages 等。
@@ -2474,8 +2493,16 @@ def get_tasks_paginated(page=1, per_page=20, status_filter=None, keyword=None):
         total_pages = (total + per_page - 1) // per_page if total else 0
         offset = (page - 1) * per_page
 
+        if order == 'manual':
+            order_sql = (
+                ' ORDER BY CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END,'
+                ' sort_order ASC, created_at DESC'
+            )
+        else:
+            order_sql = ' ORDER BY created_at DESC'
+
         cursor = conn.execute(
-            f'SELECT * FROM tasks {where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?',
+            f'SELECT * FROM tasks {where_sql}{order_sql} LIMIT ? OFFSET ?',
             list(params) + [per_page, offset],
         )
         tasks = [dict(row) for row in cursor.fetchall()]
@@ -2508,6 +2535,75 @@ def get_tasks_paginated(page=1, per_page=20, status_filter=None, keyword=None):
         }
     finally:
         conn.close()
+
+def set_task_group(task_id, group_name):
+    """把任务归入一个集合；空串表示移出集合。
+
+    集合只是任务上的一个标签（不建单独的表），任务列表按它分区堆叠。
+    """
+    name = str(group_name or '').strip()[:50]
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            'UPDATE tasks SET group_name = ? WHERE id = ?', (name, task_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return name
+
+def set_task_order(ordered_ids):
+    """把给定任务的相对顺序保存为手动排序号（窗口内置换）。
+
+    任务列表是分页的，拖拽发生在「当前页」内：这里取这些任务现有的
+    排序号槽位，按新顺序重新分配——只置换它们的槽位，不动其它任务，
+    所以在第 2 页拖拽不会把整页任务顶到全局最前面。
+    未设置过排序号的任务视为槽位无穷大（按现有相对次序排在最后）。
+    返回写入的数量。
+    """
+    seen = set()
+    ids = []
+    for raw in ordered_ids or []:
+        try:
+            tid = str(raw)
+        except (TypeError, ValueError):
+            continue
+        if tid and tid not in seen:
+            seen.add(tid)
+            ids.append(tid)
+    if not ids:
+        return 0
+
+    conn = get_db_connection()
+    try:
+        placeholders = ','.join('?' for _ in ids)
+        rows = conn.execute(
+            f'SELECT id, sort_order FROM tasks WHERE id IN ({placeholders})', ids
+        ).fetchall()
+        rank_by_id = {row[0]: row[1] for row in rows}
+
+        # 槽位分配：已有排序号的任务按新顺序继承这些槽位（升序）；
+        # 没有排序号的任务补到尾部大值，不能去抢别人的槽位。
+        existing_ranks = sorted(
+            rank_by_id[tid] for tid in ids
+            if tid in rank_by_id and rank_by_id[tid] is not None
+        )
+        tail_rank = 10_000_000_000
+        ext_i = 0
+        for tid in ids:
+            if tid in rank_by_id and rank_by_id[tid] is not None:
+                rank = existing_ranks[ext_i]
+                ext_i += 1
+            else:
+                rank = tail_rank
+                tail_rank += 1
+            conn.execute(
+                'UPDATE tasks SET sort_order = ? WHERE id = ?', (rank, tid)
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return len(ids)
 
 def get_tasks_by_status(status):
     """

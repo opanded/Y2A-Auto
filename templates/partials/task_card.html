@@ -3,7 +3,11 @@
 {# 与 task_row.html 共用同一套按钮/提示逻辑：判断在 Python 侧，模板只管排布。 #}
 {% set tv = prepare_task_view(task, config, target) %}
 {% set display_title = tv._display_title %}
-<div class="card task-card mb-3 status-{{ task.status }}" data-task-id="{{ task.id }}" data-task-status="{{ task.status }}">
+{# data-* 供列表页的集合分区 / 排序 / 筛选读取 #}
+<div class="card task-card mb-3 status-{{ task.status }}" data-task-id="{{ task.id }}" data-task-status="{{ task.status }}"
+     data-name="{{ tv._display_title }}" data-platform="{{ target }}"
+     data-group="{{ task.group_name or '' }}" data-created="{{ task.created_at or '' }}"
+     data-updated="{{ task.updated_at or '' }}">
     <div class="card-body p-3">
         <div class="d-flex align-items-start justify-content-between gap-2">
             <div class="flex-grow-1">
@@ -52,6 +56,10 @@
                 </span>
                 {% endfor %}
             </div>
+            {% endif %}
+            {% if task.group_name %}
+            <div class="vr mx-1"></div>
+            <span class="task-group-chip" data-group-chip title="所属集合"><i class="bi bi-collection"></i>{{ task.group_name }}</span>
             {% endif %}
             <div class="vr mx-1"></div>
             <div>

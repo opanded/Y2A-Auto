@@ -32,6 +32,8 @@ from modules.task_manager import (  # noqa: E402
     get_upload_pace_status,
     requeue_yesterday_upload_failures,
     request_task_cancel,
+    set_task_group,
+    set_task_order,
 )
 from modules.acfun_auth import AcfunQrLoginSession
 from modules.bilibili_auth import BilibiliQrLoginSession
@@ -2135,10 +2137,12 @@ def tasks():
     per_page = min(100, max(10, per_page))
     status_filter = (request.args.get('status') or '').strip()
     keyword = (request.args.get('q') or '').strip()
+    order = (request.args.get('order') or '').strip()
 
     pagination_data = get_tasks_paginated(
         page=page, per_page=per_page,
         status_filter=status_filter, keyword=keyword,
+        order=order or None,
     )
     config = load_config()
 
@@ -2180,6 +2184,45 @@ def task_fragment(task_id):
         'success': True,
         **_render_task_fragments(task, config)
     })
+
+@app.route('/tasks/set_group', methods=['POST'])
+@login_required
+def tasks_set_group():
+    """把任务归入一个集合（JSON：{task_id, group_name}；空串=移出）"""
+    data = request.get_json(silent=True) or {}
+    task_id = str(data.get('task_id') or '').strip()
+    if not task_id:
+        return jsonify({'success': False, 'message': 'task_id 无效'}), 400
+
+    group_name = str(data.get('group_name') or '').strip()
+    if len(group_name) > 50:
+        return jsonify({'success': False, 'message': '集合名最长 50 字'}), 400
+
+    try:
+        saved = set_task_group(task_id, group_name)
+        return jsonify({'success': True, 'group_name': saved})
+    except Exception as e:
+        logger.error(f"保存任务集合失败: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/tasks/reorder', methods=['POST'])
+@login_required
+def tasks_reorder():
+    """保存任务卡片的拖拽排序（JSON：{order: [task_id, ...]}）
+
+    任务列表分页展示，这里做窗口内置换：只置换这些任务现有的排序号
+    槽位，不动其它任务，所以在第 2 页拖拽不会把整页顶到全局最前。
+    """
+    data = request.get_json(silent=True) or {}
+    order = data.get('order')
+    if not isinstance(order, list):
+        return jsonify({'success': False, 'message': 'order 必须是任务 ID 数组'}), 400
+    try:
+        updated = set_task_order(order)
+        return jsonify({'success': True, 'updated': updated})
+    except Exception as e:
+        logger.error(f"保存任务排序失败: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 def _missing_upload_partition_labels(task, config):

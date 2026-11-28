@@ -32,6 +32,35 @@
         </div>
     </div>
 
+    {# 卡片视图工具栏：排序 / 分区 / 集合筛选，作用于本页已渲染的行与卡片。
+       必须放在 #tasksContent 外面 —— 后台刷新会整块替换 #tasksContent，
+       工具栏放里面会被反复重建（且曾触发序列化丢行的 bug），放外面
+       还能保住下拉框的选中状态。 #}
+    <div class="task-view-bar" id="taskViewBar" hidden>
+        <div class="tvb-group">
+            <label>排序
+                <select id="taskViewSort">
+                    <option value="server">默认</option>
+                    <option value="name">标题</option>
+                    <option value="created">创建时间</option>
+                    <option value="manual">手动（拖拽）</option>
+                </select>
+            </label>
+            <label>分组
+                <select id="taskViewGroup">
+                    <option value="none">不分组</option>
+                    <option value="status">按状态</option>
+                    <option value="platform">按平台</option>
+                    <option value="collection">按集合</option>
+                </select>
+            </label>
+            <label id="taskCollectionWrap" hidden>集合
+                <select id="taskViewCollection"></select>
+            </label>
+        </div>
+        <span class="tvb-count text-muted" id="taskViewCount"></span>
+    </div>
+
     <div id="tasksContent">
     {% if tasks %}
     <!-- 筛选 + 统计 + 投稿节奏 -->
@@ -166,7 +195,8 @@
                             <th class="col-actions">操作</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    {# 卡片池：服务端按当前筛选渲染；视图 JS 把行搬进下面的分区 tbody #}
+                    <tbody id="taskRowsPool">
                         {% for task in tasks %}
                             {% include 'partials/task_row.html' %}
                         {% endfor %}
@@ -176,11 +206,24 @@
 
         <!-- 移动端卡片（md以下显示） -->
         <div class="d-block d-md-none">
-            <div class="task-cards">
+            {# 卡片池：同上，卡片会被搬进 taskCardSections 的分区网格 #}
+            <div class="task-cards" id="taskCardsPool">
                 {% for task in tasks %}
                     {% include 'partials/task_card.html' %}
                 {% endfor %}
             </div>
+            {# 卡片分区容器：按排序/分组模式动态填充 #}
+            <div id="taskCardSections"></div>
+        </div>
+    </div>
+
+    {# 集合选择浮层：全页共用一个，点哪张卡/行的集合按钮就贴到哪 #}
+    <div class="group-pop d-none" id="taskGroupPop" role="dialog" aria-label="归入集合">
+        <div class="group-pop-title">归入集合</div>
+        <div class="group-pop-list" id="taskGroupPopList"></div>
+        <div class="group-pop-new">
+            <input type="text" id="taskGroupPopInput" maxlength="50" placeholder="新建集合…" autocomplete="off">
+            <button type="button" class="group-pop-save" id="taskGroupPopSave">保存</button>
         </div>
     </div>
 
@@ -777,9 +820,11 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
             }
         }
 
-        // 刚被服务端 HTML 覆盖，手动上传的进度条要贴回去
+        // 刚被服务端 HTML 覆盖，手动上传的进度条要贴回去；
+        // 状态/集合可能变了，分区归属也要跟着重排
         if (replaced) {
             restoreManualUploadIndicators();
+            if (window.taskView) window.taskView.scheduleRender();
         }
 
         return replaced;
@@ -876,8 +921,10 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
         initTooltips();
         updateTaskDateTimes();
         updateProgressBars();
-        // 整块内容替换同样会冲掉手动上传的进度条，贴回去
+        // 整块内容替换同样会冲掉手动上传的进度条，贴回去；
+        // 集合/分区也要在新 DOM 上重排
         restoreManualUploadIndicators();
+        if (window.taskView) window.taskView.render();
     }
 
     function scheduleApplyPendingTasksContent() {
@@ -1644,6 +1691,514 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
         window.addEventListener('load', refresh);
         refresh();
     })();
+</script>
+
+<script>
+/* ============================================================
+   任务列表视图：集合 / 分区堆叠 / 排序 / 拖拽
+   ------------------------------------------------------------
+   服务端按当前筛选渲染「卡片池」（表格 tbody + 卡片容器），
+   这里按视图状态把它们搬进分区：
+     - 排序：server=服务器顺序；name/created=本页内排序；
+       manual=服务器按 sort_order 出列表（&order=manual），可拖拽
+     - 分组：不分组 / 按状态 / 按平台 / 按集合；桌面表格用分区 tbody，
+       移动端用分区网格；区头可折叠
+     - 集合筛选：全部 / 未分组 / 各集合（本页出现的）
+   归组走 /tasks/set_group，拖拽顺序走 /tasks/reorder（窗口内置换，
+   分页下不会把整页顶到全局最前）。视图状态存 localStorage。
+   ============================================================ */
+(function taskListView() {
+    const VIEW_KEY = 'y2a-tasks-view';
+    const COLLAPSE_KEY = 'y2a-tasks-collapsed';
+
+    const STATUS_ZH = {
+        pending: '等待处理', downloading: '下载中', asr_transcribing: '语音转写中',
+        translating_subtitle: '翻译字幕中', encoding_video: '编码中', translating: '翻译中',
+        tagging: '生成标签中', partitioning: '选择分区中', moderating: '审核中',
+        uploading: '上传中', fetching_info: '获取信息中', info_fetched: '信息已获取',
+        downloaded: '已下载', awaiting_manual_review: '待人工审核',
+        ready_for_upload: '准备上传', completed: '已完成', failed: '失败',
+    };
+    const STATUS_ORDER = Object.keys(STATUS_ZH);
+    const PLATFORM_ZH = { bilibili: '哔哩哔哩', both: '双平台', acfun: 'AcFun' };
+
+    const state = Object.assign(
+        { sort: 'server', group: 'none', collection: '' },
+        JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')
+    );
+
+    const bar = document.getElementById('taskViewBar');
+    const sortSel = document.getElementById('taskViewSort');
+    const groupSel = document.getElementById('taskViewGroup');
+    const collWrap = document.getElementById('taskCollectionWrap');
+    const collSel = document.getElementById('taskViewCollection');
+    const countEl = document.getElementById('taskViewCount');
+    // rowsPool / cardsPool / cardHost 都在 #tasksContent 里，
+    // 后台刷新整块替换后引用会失效 —— 必须 每次 render 时重新查询。
+    const pop = document.getElementById('taskGroupPop');
+    if (!bar || !pop) return;
+    const rowsPool = () => document.getElementById('taskRowsPool');
+    const cardsPoolEl = () => document.getElementById('taskCardsPool');
+    const cardHostEl = () => document.getElementById('taskCardSections');
+
+    const allItems = () => [...document.querySelectorAll('#tasksContent tr[data-task-id], #tasksContent .task-card[data-task-id]')];
+    const collapsedMap = () => JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '{}');
+    const saveView = () => localStorage.setItem(VIEW_KEY, JSON.stringify(state));
+    let renderTimer = null;
+
+    function scheduleRender() {
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(render, 120);
+    }
+
+    function matches(el) {
+        if (state.collection === '__none') return !(el.dataset.group || '');
+        if (state.collection) return el.dataset.group === state.collection;
+        return true;
+    }
+
+    function sortList(list) {
+        if (state.sort === 'name') {
+            return list.slice().sort((a, b) =>
+                (a.dataset.name || '').localeCompare(b.dataset.name || '', 'zh'));
+        }
+        if (state.sort === 'created') {
+            return list.slice().sort((a, b) =>
+                (b.dataset.created || '').localeCompare(a.dataset.created || ''));
+        }
+        return list; // server / manual：保持服务器顺序
+    }
+
+    function bucketDefs(list) {
+        if (state.group === 'status') {
+            return STATUS_ORDER
+                .filter(st => list.some(el => el.dataset.taskStatus === st))
+                .map(st => ({ key: st, label: STATUS_ZH[st] }));
+        }
+        if (state.group === 'platform') {
+            return ['bilibili', 'both', 'acfun']
+                .filter(p => list.some(el => el.dataset.platform === p))
+                .map(p => ({ key: p, label: PLATFORM_ZH[p] }));
+        }
+        if (state.group === 'collection') {
+            const seen = new Set();
+            const defs = [];
+            list.forEach(el => {
+                const key = el.dataset.group || '';
+                if (!seen.has(key)) { seen.add(key); defs.push({ key, label: key || '未分组' }); }
+            });
+            return defs;
+        }
+        return [{ key: '__all', label: '' }];
+    }
+
+    function bucketKeyOf(el) {
+        if (state.group === 'status') return el.dataset.taskStatus || '__other';
+        if (state.group === 'platform') return el.dataset.platform || '__other';
+        if (state.group === 'collection') return el.dataset.group || '';
+        return '__all';
+    }
+
+    function render() {
+        const items = sortList(allItems());
+        bar.hidden = items.length === 0;
+        rebuildCollectionSelect(items);
+
+        const visibleCount = {};
+        items.forEach(el => {
+            if (matches(el)) {
+                const k = bucketKeyOf(el);
+                visibleCount[k] = (visibleCount[k] || 0) + 1;
+            }
+        });
+
+        renderRowSections(items, visibleCount);
+        renderCardSections(items, visibleCount);
+
+        const shown = items.filter(matches).length;
+        countEl.textContent = '本页显示 ' + shown + ' / ' + items.length + '（筛选与分页由上方筛选器控制）';
+    }
+
+    function rebuildCollectionSelect(items) {
+        collWrap.hidden = state.group !== 'collection';
+        const groups = [];
+        items.forEach(el => {
+            const g = el.dataset.group || '';
+            if (!groups.includes(g)) groups.push(g);
+        });
+        const current = state.collection;
+        let html = '<option value="">全部集合</option>';
+        groups.forEach(g => {
+            html += '<option value="' + (g ? g : '__none') + '">' + (g ? g : '未分组') + '</option>';
+        });
+        collSel.innerHTML = html;
+        if (![...collSel.options].some(o => o.value === current)) {
+            state.collection = '';
+            saveView();
+        }
+        collSel.value = state.collection;
+    }
+
+    /* ---------- 桌面表格：分区 tbody ---------- */
+    function renderRowSections(items, visibleCount) {
+        const pool = rowsPool();
+        const table = pool.closest('table');
+        if (!table) return;
+        table.querySelectorAll('tbody.task-section-body').forEach(tb => tb.remove());
+
+        const defs = bucketDefs(items);
+        const single = defs.length === 1 && defs[0].key === '__all';
+        const colCount = table.querySelectorAll('thead th').length || 10;
+        const collapsed = collapsedMap();
+
+        // 手动排序模式下打开行拖拽
+        const sortable = state.sort === 'manual';
+
+        defs.forEach(def => {
+            const rows = items.filter(el => el.tagName === 'TR' && bucketKeyOf(el) === def.key);
+            if (!rows.length) return;
+            const tb = document.createElement('tbody');
+            tb.className = 'task-section-body' + (sortable ? ' is-sortable' : '');
+            tb.dataset.key = def.key;
+
+            if (!single) {
+                if (collapsed['row:' + def.key]) tb.classList.add('is-collapsed');
+                const head = document.createElement('tr');
+                head.className = 'task-section-head-row';
+                head.innerHTML =
+                    '<td colspan="' + colCount + '">' +
+                    '<button type="button" class="ms-toggle" aria-label="折叠分区"><i class="bi bi-chevron-down"></i></button>' +
+                    '<span class="ms-label">' + (def.label || '全部') + '</span>' +
+                    '<span class="ms-count">' + (visibleCount[def.key] || 0) + '/' + rows.length + '</span>' +
+                    '</td>';
+                head.querySelector('.ms-toggle').addEventListener('click', () => {
+                    tb.classList.toggle('is-collapsed');
+                    const map = collapsedMap();
+                    if (tb.classList.contains('is-collapsed')) map['row:' + def.key] = true;
+                    else delete map['row:' + def.key];
+                    localStorage.setItem(COLLAPSE_KEY, JSON.stringify(map));
+                });
+                tb.appendChild(head);
+            }
+
+            rows.forEach(row => {
+                row.classList.toggle('is-hidden', !matches(row));
+                row.draggable = sortable;
+                tb.appendChild(row);
+            });
+            table.appendChild(tb);
+        });
+
+        pool.hidden = !single;
+        if (single) {
+            items.filter(el => el.tagName === 'TR').forEach(row => {
+                row.classList.toggle('is-hidden', !matches(row));
+                row.draggable = sortable;
+                pool.appendChild(row);
+            });
+        }
+    }
+
+    /* ---------- 移动端卡片：分区网格 ---------- */
+    function renderCardSections(items, visibleCount) {
+        const cardHost = cardHostEl();
+        cardHost.innerHTML = '';
+        const defs = bucketDefs(items);
+        const single = defs.length === 1 && defs[0].key === '__all';
+        const collapsed = collapsedMap();
+        const sortable = state.sort === 'manual';
+
+        defs.forEach(def => {
+            const cards = items.filter(el => el.classList.contains('task-card') && bucketKeyOf(el) === def.key);
+            if (!cards.length) return;
+            const section = document.createElement('section');
+            section.className = 'monitor-section';
+            section.dataset.key = def.key;
+
+            if (!single) {
+                if (collapsed['card:' + def.key]) section.classList.add('is-collapsed');
+                const head = document.createElement('header');
+                head.className = 'monitor-section-head';
+                head.innerHTML =
+                    '<button type="button" class="ms-toggle" aria-label="折叠分区"><i class="bi bi-chevron-down"></i></button>' +
+                    '<span class="ms-label">' + (def.label || '全部') + '</span>' +
+                    '<span class="ms-count">' + (visibleCount[def.key] || 0) + '/' + cards.length + '</span>';
+                head.querySelector('.ms-toggle').addEventListener('click', () => {
+                    section.classList.toggle('is-collapsed');
+                    const map = collapsedMap();
+                    if (section.classList.contains('is-collapsed')) map['card:' + def.key] = true;
+                    else delete map['card:' + def.key];
+                    localStorage.setItem(COLLAPSE_KEY, JSON.stringify(map));
+                });
+                section.appendChild(head);
+            }
+
+            const grid = document.createElement('div');
+            grid.className = 'monitor-grid';
+            if (sortable) grid.classList.add('is-sortable');
+            cards.forEach(card => {
+                card.classList.toggle('is-hidden', !matches(card));
+                grid.appendChild(card);
+            });
+            section.appendChild(grid);
+            if (single || visibleCount[def.key]) cardHost.appendChild(section);
+        });
+
+        // 不分组时卡片留在池里（原样渲染）
+        if (single) {
+            const cardsPool = cardsPoolEl();
+            items.filter(el => el.classList.contains('task-card')).forEach(card => {
+                card.classList.toggle('is-hidden', !matches(card));
+                cardsPool.appendChild(card);
+            });
+        }
+    }
+
+    /* ---------- 控件 ---------- */
+    sortSel.value = state.sort;
+    groupSel.value = state.group;
+    collSel.addEventListener('change', () => {
+        state.collection = collSel.value;
+        saveView();
+        render();
+    });
+    groupSel.addEventListener('change', () => {
+        state.group = groupSel.value;
+        saveView();
+        render();
+    });
+    sortSel.addEventListener('change', () => {
+        state.sort = sortSel.value;
+        saveView();
+        // 手动排序需要服务器按 sort_order 出列表；切回默认也要恢复正常顺序
+        const url = new URL(location.href);
+        const hasParam = url.searchParams.get('order') === 'manual';
+        if (state.sort === 'manual' && !hasParam) {
+            url.searchParams.set('order', 'manual');
+            location.replace(url.href);
+            return;
+        }
+        if (state.sort !== 'manual' && hasParam) {
+            url.searchParams.delete('order');
+            location.replace(url.href);
+            return;
+        }
+        render();
+    });
+
+    // 带 order=manual 载入后，把它塞进筛选表单，筛选/翻页时保持
+    if (state.sort === 'manual') {
+        const form = document.querySelector('form:has(input[name="q"])') ||
+                     document.querySelector('.tasks-toolbar form');
+        if (form && !form.querySelector('input[name="order"]')) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'order';
+            input.value = 'manual';
+            form.appendChild(input);
+        }
+    }
+
+    /* ---------- 集合浮层 ---------- */
+    const popList = document.getElementById('taskGroupPopList');
+    const popInput = document.getElementById('taskGroupPopInput');
+    const popSave = document.getElementById('taskGroupPopSave');
+    let popItem = null;
+
+    function closePop() { pop.classList.add('d-none'); popItem = null; }
+    document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('d-none') &&
+            !pop.contains(e.target) &&
+            !(e.target.closest && e.target.closest('[data-group-menu]'))) closePop();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+
+    function existingGroups() {
+        const seen = new Set();
+        allItems().forEach(el => { if (el.dataset.group) seen.add(el.dataset.group); });
+        return [...seen];
+    }
+
+    function updateGroupChip(el, name) {
+        let chip = el.querySelector('[data-group-chip]');
+        if (name) {
+            if (!chip) {
+                chip = document.createElement('span');
+                chip.className = 'task-group-chip';
+                chip.dataset.groupChip = '';
+                chip.title = '所属集合';
+                if (el.tagName === 'TR') {
+                    const titleCell = el.querySelector('.title-clamp')?.parentNode;
+                    (titleCell || el).appendChild(chip);
+                } else {
+                    el.querySelector('.card-body').appendChild(chip);
+                }
+            }
+            chip.innerHTML = '<i class="bi bi-collection"></i>' + name;
+        } else if (chip) {
+            chip.remove();
+        }
+    }
+
+    async function saveGroup(el, name) {
+        try {
+            const resp = await fetch('/tasks/set_group', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ task_id: el.dataset.taskId, group_name: name }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) throw new Error(data.message || '保存失败');
+            el.dataset.group = data.group_name || '';
+            updateGroupChip(el, data.group_name || '');
+            closePop();
+            render();
+        } catch (err) {
+            showAlertSafe(err.message || '保存集合失败', 'danger');
+        }
+    }
+
+    function showAlertSafe(message, type) {
+        if (typeof showAlert === 'function') { showAlert(type, message); return; }
+        console.warn(message);
+    }
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-group-menu]');
+        if (!btn) return;
+        const el = btn.closest('tr[data-task-id], .task-card[data-task-id]');
+        if (!el) return;
+        popItem = el;
+        popList.innerHTML = '';
+        const groups = existingGroups();
+        const current = el.dataset.group || '';
+        const mk = (label, value) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'group-pop-item' + (value === current ? ' is-current' : '');
+            b.innerHTML = '<i class="bi bi-collection"></i>' + label;
+            b.addEventListener('click', () => saveGroup(el, value));
+            return b;
+        };
+        if (current) popList.appendChild(mk('移出集合', ''));
+        groups.forEach(g => { if (g !== current) popList.appendChild(mk(g, g)); });
+        if (!groups.length && !current) {
+            popList.innerHTML = '<div class="group-pop-empty">还没有集合，在下面输入名字创建第一个。</div>';
+        }
+        popInput.value = '';
+        pop.classList.remove('d-none');
+        const r = btn.getBoundingClientRect();
+        pop.style.visibility = 'hidden';
+        pop.style.left = '0px';
+        pop.style.top = '0px';
+        requestAnimationFrame(() => {
+            const pw = pop.offsetWidth, ph = pop.offsetHeight;
+            let x = Math.min(r.left, window.innerWidth - pw - 12);
+            let y = r.bottom + 6;
+            if (y + ph > window.innerHeight - 8) y = r.top - ph - 6;
+            pop.style.left = Math.max(8, x) + 'px';
+            pop.style.top = Math.max(8, y) + 'px';
+            pop.style.visibility = 'visible';
+        });
+    });
+    popSave.addEventListener('click', () => {
+        const name = popInput.value.trim();
+        if (popItem && name) saveGroup(popItem, name);
+    });
+    popInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const name = popInput.value.trim();
+            if (popItem && name) saveGroup(popItem, name);
+        }
+    });
+
+    /* ---------- 拖拽（仅手动排序） ---------- */
+    let dragEl = null;
+
+    function clearMarkers() {
+        document.querySelectorAll('.drop-before,.drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+        document.querySelectorAll('.monitor-section.drop-hover, tbody.task-section-body.drop-hover')
+            .forEach(n => n.classList.remove('drop-hover'));
+    }
+
+    document.addEventListener('dragstart', (e) => {
+        const el = e.target.closest && e.target.closest('tr[data-task-id], .task-card[data-task-id]');
+        if (!el || state.sort !== 'manual') { if (el) e.preventDefault(); return; }
+        dragEl = el;
+        el.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', el.dataset.taskId); } catch (err) {}
+    });
+
+    document.addEventListener('dragover', (e) => {
+        if (!dragEl) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        clearMarkers();
+        const overEl = e.target.closest && e.target.closest('tr[data-task-id], .task-card[data-task-id]');
+        if (overEl && overEl !== dragEl) {
+            const r = overEl.getBoundingClientRect();
+            const before = (e.clientY - r.top) < r.height / 2;
+            overEl.classList.add(before ? 'drop-before' : 'drop-after');
+        } else {
+            const container = e.target.closest && e.target.closest('.monitor-section, tbody.task-section-body');
+            if (container) container.classList.add('drop-hover');
+        }
+    });
+
+    document.addEventListener('drop', (e) => {
+        if (!dragEl) return;
+        e.preventDefault();
+        const beforeEl = document.querySelector('.drop-before');
+        const afterEl = document.querySelector('.drop-after');
+        const hoverContainer = e.target.closest && e.target.closest('.monitor-section, tbody.task-section-body');
+        if (beforeEl) beforeEl.parentNode.insertBefore(dragEl, beforeEl);
+        else if (afterEl) afterEl.parentNode.insertBefore(dragEl, afterEl.nextSibling);
+        else if (hoverContainer) {
+            if (hoverContainer.matches('tbody')) hoverContainer.appendChild(dragEl);
+            else hoverContainer.querySelector('.monitor-grid').appendChild(dragEl);
+        }
+    });
+
+    document.addEventListener('dragend', async () => {
+        if (!dragEl) return;
+        dragEl.classList.remove('is-dragging');
+        clearMarkers();
+        const el = dragEl;
+        dragEl = null;
+
+        // 跨堆放下：分区 key 即集合名（仅按集合分组时有意义）
+        if (state.group === 'collection') {
+            const container = el.closest('.monitor-section, tbody.task-section-body');
+            if (container) {
+                const key = container.dataset.key === '__all' ? '' : (container.dataset.key || '');
+                if ((el.dataset.group || '') !== key) {
+                    el.dataset.group = key;
+                    updateGroupChip(el, key);
+                    await fetch('/tasks/set_group', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ task_id: el.dataset.taskId, group_name: key }),
+                    });
+                    render();
+                }
+            }
+        }
+
+        // 本页顺序提交（服务器做窗口内置换）
+        const order = allItems().map(x => x.dataset.taskId);
+        try {
+            await fetch('/tasks/reorder', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order }),
+            });
+        } catch (err) { /* 网络抖动时本地顺序仍在，下次拖拽再试 */ }
+        if (state.group !== 'collection') render();
+    });
+
+    render();
+    window.taskView = { render, scheduleRender };
+})();
 </script>
 {% endblock %} 
 

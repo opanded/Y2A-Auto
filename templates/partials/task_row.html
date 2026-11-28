@@ -6,7 +6,11 @@
 {% set qc_threshold = config.get('SUBTITLE_QC_THRESHOLD', 0.35)|float %}
 {% set display_title = task.video_title_translated or task.video_title_original or '未获取标题' %}
 {% set show_progress = (task.status in ['uploading', 'downloading', 'translating_subtitle', 'encoding_video', 'asr_transcribing']) and task.upload_progress %}
-<tr data-task-id="{{ task.id }}" data-task-status="{{ task.status }}" class="status-{{ task.status }}">
+{# data-* 供列表页的集合分区 / 排序 / 筛选读取 #}
+<tr data-task-id="{{ task.id }}" data-task-status="{{ task.status }}" class="status-{{ task.status }}"
+    data-name="{{ display_title }}" data-platform="{{ target }}"
+    data-group="{{ task.group_name or '' }}" data-created="{{ task.created_at or '' }}"
+    data-updated="{{ task.updated_at or '' }}">
     <td>
         {# 用 form 属性关联外层批量表单，而不是把它包在外面：
            行内操作按钮各自是 <form>，HTML 不允许表单嵌套——浏览器会
@@ -30,6 +34,9 @@
         <div class="title-clamp title-clamp-3" title="{{ display_title }}">{{ display_title }}</div>
         {% if task.video_title_translated and task.video_title_original %}
             <div class="small text-muted text-truncate" title="原标题: {{ task.video_title_original }}">原标题: {{ task.video_title_original }}</div>
+        {% endif %}
+        {% if task.group_name %}
+            <span class="task-group-chip" data-group-chip title="所属集合"><i class="bi bi-collection"></i>{{ task.group_name }}</span>
         {% endif %}
     </td>
     <td>
