@@ -1230,6 +1230,8 @@ body {
 .task-action-btn {
     min-width: 56px;
     white-space: nowrap;
+    /* 图标和文字的间距交给 gap：宏里两套布局共用同一段 icon+span 结构 */
+    gap: .25rem;
 } 
 
 /* YouTube 监控页面表格列宽 */

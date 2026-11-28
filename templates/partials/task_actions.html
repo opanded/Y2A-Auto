@@ -16,21 +16,36 @@
 {# 上传类操作走 AJAX：不跳页，就地换成进度条。
    其它操作（中止/删除/开始）仍走普通表单提交。 #}
 {% macro render_action(a, task_id, layout, back_url='') -%}
-{%- set css = 'btn-sm ' ~ a.css -%}
 {%- if layout == 'card' -%}
-    {%- set css = css ~ ' w-100' -%}
+    {# 卡片不套 Bootstrap 的 btn：主操作要整宽渐变、副操作要是玻璃描边，
+       两套视觉权重差一级，用 .btn 的同一套尺寸只会互相抢。 #}
+    {%- set css = 'task-btn' -%}
+    {%- if a.css == 'btn-success' -%}
+        {%- set css = css ~ ' is-primary is-upload' -%}
+    {%- elif a.css == 'btn-primary' -%}
+        {%- set css = css ~ ' is-primary is-start' -%}
+    {%- elif a.css == 'btn-warning' -%}
+        {%- set css = css ~ ' is-primary is-review' -%}
+    {%- elif a.css == 'btn-outline-success' -%}
+        {%- set css = css ~ ' is-ghost is-ok' -%}
+    {%- elif a.css == 'btn-outline-secondary' -%}
+        {%- set css = css ~ ' is-ghost is-stop' -%}
+    {%- else -%}
+        {%- set css = css ~ ' is-ghost' -%}
+    {%- endif -%}
+    {%- if a.kind == 'disabled' -%}{%- set css = css ~ ' is-disabled' -%}{%- endif -%}
 {%- else -%}
-    {%- set css = css ~ ' d-flex align-items-center justify-content-center task-action-btn' -%}
+    {%- set css = 'btn-sm ' ~ a.css ~ ' d-flex align-items-center justify-content-center task-action-btn' -%}
 {%- endif -%}
 {%- set is_upload = a.endpoint == 'force_upload_task_route' -%}
 
 {%- if a.kind == 'disabled' -%}
 <button type="button" class="{{ css }}" disabled{% if a.title %} title="{{ a.title }}"{% endif %}>
-    <i class="bi bi-{{ a.icon }} me-1"></i> {{ a.label }}
+    <i class="bi bi-{{ a.icon }}"></i><span>{{ a.label }}</span>
 </button>
 {%- elif a.kind == 'link' -%}
 <a href="{{ url_for(a.endpoint, task_id=task_id) }}" class="{{ css }}"{% if a.title %} title="{{ a.title }}"{% endif %}>
-    <i class="bi bi-{{ a.icon }} me-1"></i> {{ a.label }}
+    <i class="bi bi-{{ a.icon }}"></i><span>{{ a.label }}</span>
 </a>
 {%- else -%}
 <form method="post" action="{{ url_for(a.endpoint, task_id=task_id) }}" class="m-0 p-0 d-inline"
@@ -42,7 +57,7 @@
     <input type="hidden" name="back" value="{{ back_url }}">
     {%- endif %}
     <button type="submit" class="{{ css }}"{% if a.title %} title="{{ a.title }}"{% endif %}{% if a.confirm %} onclick="return confirm('{{ a.confirm }}')"{% endif %}>
-        <i class="bi bi-{{ a.icon }} me-1"></i> {{ a.label }}
+        <i class="bi bi-{{ a.icon }}"></i><span>{{ a.label }}</span>
     </button>
 </form>
 {%- endif -%}
@@ -51,23 +66,34 @@
 
 {% macro task_actions(actions, task_id, task_title, layout='row', back_url='') -%}
 {%- if layout == 'card' -%}
-<div class="task-actions mt-3 d-grid gap-2 task-actions-grid-2">
-    {%- for a in actions %}
-    {{ render_action(a, task_id, 'card', back_url) }}
+{# 两层结构：
+     主操作（上传/开始/重试/审核）→ 整宽渐变按钮，重试提示挂在它下面当注解
+     副操作（中止/重新上传/编辑/删除）→ 一排等宽的玻璃描边按钮
+   原来这些全塞在 2 列网格里，主按钮和「编辑」一样大，冷却提示还单独占一行居中，
+   看起来就是三块互不相干的东西。 #}
+{%- set primary_css = ['btn-success', 'btn-primary', 'btn-warning'] -%}
+<div class="task-actions mt-3">
+    {%- for a in actions if a.css in primary_css %}
+    <div class="task-action-hero">
+        {{ render_action(a, task_id, 'card', back_url) }}
         {%- if a.note %}
-    <div class="small text-muted text-center" style="grid-column: 1 / -1;">
-        <i class="bi bi-hourglass-split me-1"></i>{{ a.note }}
-    </div>
+        <div class="task-action-note"><i class="bi bi-clock"></i><span>{{ a.note }}</span></div>
         {%- endif %}
+    </div>
     {%- endfor %}
-    <a href="{{ url_for('edit_task', task_id=task_id) }}" class="btn btn-sm btn-outline-primary">
-        <i class="bi bi-pencil me-1"></i> 编辑
-    </a>
-    <button type="button" class="btn btn-sm btn-outline-danger"
-            data-task-id="{{ task_id }}" data-task-title="{{ task_title }}"
-            onclick="confirmDelete(this.dataset.taskId, this.dataset.taskTitle)">
-        <i class="bi bi-trash me-1"></i> 删除
-    </button>
+    <div class="task-action-row">
+        {%- for a in actions if a.css not in primary_css %}
+        {{ render_action(a, task_id, 'card', back_url) }}
+        {%- endfor %}
+        <a href="{{ url_for('edit_task', task_id=task_id) }}" class="task-btn is-ghost">
+            <i class="bi bi-pencil"></i><span>编辑</span>
+        </a>
+        <button type="button" class="task-btn is-ghost is-danger"
+                data-task-id="{{ task_id }}" data-task-title="{{ task_title }}"
+                onclick="confirmDelete(this.dataset.taskId, this.dataset.taskTitle)">
+            <i class="bi bi-trash"></i><span>删除</span>
+        </button>
+    </div>
 </div>
 {%- else -%}
 <div class="d-flex justify-content-end gap-1 flex-wrap">

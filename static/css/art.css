@@ -895,6 +895,184 @@ header .navbar {
     margin-right: .15rem;
 }
 
+/* ---------- 任务卡片操作区：主操作醒目，副操作退后 ----------
+   原来所有按钮（上传/中止/编辑/删除）都在同一个 2 列网格里，尺寸一样大，
+   冷却提示还单独占一行居中，看上去是三块互不相干的东西。 */
+.task-actions {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+}
+
+.task-action-hero {
+    display: block;
+    min-width: 0;
+}
+
+.task-action-hero form {
+    margin: 0;
+}
+
+/* 重试时间的注解：贴在主按钮下面，居中对齐，不再单独占一行 */
+.task-action-note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .32rem;
+    margin-top: .45rem;
+    font-size: .74rem;
+    line-height: 1.3;
+    color: var(--y2a-text-muted);
+}
+
+.task-action-note i {
+    font-size: .9em;
+    opacity: .7;
+}
+
+.task-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-width: 0;
+    border-radius: .6rem;
+    font-family: inherit;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color .2s ease, border-color .2s ease,
+                color .2s ease, transform .22s cubic-bezier(.2, .7, .3, 1),
+                box-shadow .22s ease, filter .22s ease;
+}
+
+.task-btn > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 主操作：整宽 + 渐变 + 顶部一层浅高光，和卡片、统计图标同一套材质语言 */
+.task-btn.is-primary {
+    position: relative;
+    width: 100%;
+    padding: .58rem 1rem;
+    border: 1px solid transparent;
+    font-size: .9rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+    color: #fff;
+    overflow: hidden;
+}
+
+.task-btn.is-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 55%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+.task-btn.is-primary:hover {
+    transform: translateY(-1px);
+    filter: saturate(1.08);
+}
+
+.task-btn.is-primary:active {
+    transform: translateY(0);
+}
+
+.task-btn.is-upload {
+    background-image: linear-gradient(135deg, #157347, #34b87a);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 22px -14px rgba(25, 135, 84, .95);
+}
+
+.task-btn.is-start {
+    background-image: linear-gradient(135deg, #0b5ed7, #4b9bff);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 22px -14px rgba(13, 110, 253, .95);
+}
+
+.task-btn.is-review {
+    background-image: linear-gradient(135deg, #b98100, #f2c14e);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 22px -14px rgba(201, 138, 0, .9);
+}
+
+/* 副操作：一排等宽的玻璃描边，平时中性，hover 才给它颜色 */
+.task-action-row {
+    display: flex;
+    gap: .5rem;
+}
+
+.task-btn.is-ghost {
+    flex: 1 1 0;
+    padding: .46rem .55rem;
+    border: 1px solid rgba(13, 110, 253, .2);
+    background-color: rgba(255, 255, 255, .55);
+    color: var(--y2a-text);
+    font-size: .82rem;
+}
+
+.task-btn.is-ghost:hover {
+    background-color: rgba(13, 110, 253, .1);
+    border-color: rgba(13, 110, 253, .4);
+    color: #0d6efd;
+}
+
+.task-btn.is-ghost.is-ok:hover {
+    background-color: rgba(25, 135, 84, .1);
+    border-color: rgba(25, 135, 84, .4);
+    color: #198754;
+}
+
+.task-btn.is-ghost.is-stop:hover {
+    background-color: rgba(201, 138, 0, .12);
+    border-color: rgba(201, 138, 0, .42);
+    color: #a06b00;
+}
+
+.task-btn.is-ghost.is-danger:hover {
+    background-color: rgba(220, 53, 69, .1);
+    border-color: rgba(220, 53, 69, .42);
+    color: #dc3545;
+}
+
+.task-btn.is-ghost.is-disabled {
+    border-style: dashed;
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+[data-theme="dark"] .task-btn.is-ghost {
+    background-color: rgba(255, 255, 255, .05);
+    border-color: rgba(120, 150, 220, .24);
+    color: #cfd8e6;
+}
+
+[data-theme="dark"] .task-btn.is-ghost:hover {
+    background-color: rgba(77, 143, 253, .18);
+    border-color: rgba(77, 143, 253, .45);
+    color: #9ecbff;
+}
+
+[data-theme="dark"] .task-btn.is-ghost.is-ok:hover {
+    background-color: rgba(74, 222, 128, .14);
+    border-color: rgba(74, 222, 128, .4);
+    color: #4ade80;
+}
+
+[data-theme="dark"] .task-btn.is-ghost.is-stop:hover {
+    background-color: rgba(242, 193, 78, .14);
+    border-color: rgba(242, 193, 78, .4);
+    color: #f2c14e;
+}
+
+[data-theme="dark"] .task-btn.is-ghost.is-danger:hover {
+    background-color: rgba(248, 81, 73, .16);
+    border-color: rgba(248, 81, 73, .4);
+    color: #ff8a85;
+}
+
 /* ---------- 标签：多出来的部分收进可展开的 +N ---------- */
 .tag-more {
     display: inline-block;
