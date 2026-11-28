@@ -123,7 +123,10 @@ body {
     margin-bottom: 1rem;
 }
 
-.home-kpi-icon {
+/* 统计图标：KPI 行与队列行共用同一套（实心渐变底 + 白色图标）。
+   两行曾经各有一套（.home-kpi-icon 实心 / .queue-stat-icon 淡蓝描边），
+   并排看风格不统一，已合并为 .stat-icon。 */
+.stat-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -132,22 +135,31 @@ body {
     border-radius: 0.9rem;
     font-size: 1.3rem;
     color: #fff;
+    flex-shrink: 0;
 }
 
-.home-kpi-icon.success {
+.stat-icon.success {
     background: linear-gradient(135deg, #198754, #34b87a);
 }
 
-.home-kpi-icon.danger {
+.stat-icon.danger {
     background: linear-gradient(135deg, #dc3545, #ef6a74);
 }
 
-.home-kpi-icon.primary {
+.stat-icon.primary {
     background: linear-gradient(135deg, #0d6efd, #4b9bff);
 }
 
-.home-kpi-icon.info {
+.stat-icon.info {
     background: linear-gradient(135deg, #0dcaf0, #5fe2ff);
+}
+
+.stat-icon.warning {
+    background: linear-gradient(135deg, #c98a00, #ffcf5c);
+}
+
+.stat-icon.violet {
+    background: linear-gradient(135deg, #5b3fd6, #9a7bff);
 }
 
 .queue-stat-card .card-body {
@@ -155,19 +167,6 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-}
-
-.queue-stat-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.2rem;
-    height: 2.2rem;
-    border-radius: 0.7rem;
-    background-color: #eef4ff;
-    color: #0d6efd;
-    font-size: 1.1rem;
-    flex-shrink: 0;
 }
 
 .feature-icon {
