@@ -859,6 +859,42 @@ header .navbar {
     line-clamp: 1;
 }
 
+/* ---------- 任务时间：创建 / 更新 / 字幕质检 ----------
+   以前只给一个 updated_at，屏幕上只剩「刚刚」，看不出那是刚创建还是刚传完。 */
+.task-times {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .15rem .45rem;
+    min-width: 0;
+}
+
+/* 表格行：竖排，一行一个时间点 */
+.task-times.is-stacked {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    line-height: 1.35;
+}
+
+.task-time {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .22rem;
+}
+
+.task-time-label {
+    font-size: .92em;
+    opacity: .7;
+}
+
+/* 卡片横排时条目之间点一个间隔点，免得「创建 刚刚 更新 今天 18:20」连成一片 */
+.task-times:not(.is-stacked) .task-time + .task-time::before {
+    content: "·";
+    opacity: .4;
+    margin-right: .15rem;
+}
+
 /* ---------- 标签：多出来的部分收进可展开的 +N ---------- */
 .tag-more {
     display: inline-block;

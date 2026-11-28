@@ -2148,6 +2148,12 @@ def update_task(task_id, silent=False, **kwargs):
     # 添加更新时间
     kwargs['updated_at'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
+    # 进入终态后，延迟重试的时间点就该作废。完成路径有十几处，不是每处都
+    # 记得写 retry_after=None，残留下来界面上就会在「已完成」旁边挂一个
+    # 「20:55 重试」——同一个位置显示两个互不相干的时间。
+    if kwargs.get('status') == TASK_STATES['COMPLETED'] and 'retry_after' not in kwargs:
+        kwargs['retry_after'] = None
+
     # 白名单验证：只允许更新有效的列名
     ALLOWED_COLUMNS = {
         'youtube_url': 'youtube_url = ?',

@@ -492,7 +492,8 @@
 
 /* 统一列宽在全局样式中设置为百分比，避免像素宽度导致超出 */
 .tasks-table .col-status { text-align: center; }
-.tasks-table .col-time { text-align: center; }
+/* 时间列现在是「创建 / 更新」竖排的带标签小字，左对齐更好扫读 */
+.tasks-table .col-time { text-align: left; }
 .tasks-table .col-platform { text-align: center; }
 .tasks-table .col-partition { text-align: center; }
 .tasks-table .col-actions { text-align: right; }

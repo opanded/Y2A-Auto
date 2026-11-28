@@ -1123,9 +1123,10 @@ body {
    行高被撑到 6 行。加宽后能排成 2~3 行，扫读更快。 */
 .tasks-table th.col-select { width: 3%; }
 .tasks-table th.col-id { width: 8%; }
-.tasks-table th.col-title { width: 17%; }
+.tasks-table th.col-title { width: 15%; }
 .tasks-table th.col-status { width: 9%; }
-.tasks-table th.col-time { width: 8%; }
+/* 时间列竖排「创建 / 更新」两行带标签，8% 会把「创建 11-27 18:20」挤断 */
+.tasks-table th.col-time { width: 10%; }
 .tasks-table th.col-platform { width: 6%; }
 .tasks-table th.col-partition { width: 9%; }
 .tasks-table th.col-tags { width: 12%; }

@@ -320,6 +320,7 @@ _TASK_FIELDS = (
     'description_original', 'description_translated',
     'error_message', 'error_category',
     'subtitle_qc_failed', 'subtitle_qc_reason', 'subtitle_qc_score',
+    'subtitle_qc_checked_at',
     'subtitle_quality_state', 'asr_warning_message', 'subtitle_warning_message',
     'updated_at', 'created_at',
     'selected_partition_id', 'recommended_partition_id',
@@ -349,6 +350,43 @@ def _as_mapping(task) -> Dict[str, Any]:
     return out
 
 
+# 更新时间的叫法跟着状态走：完成/失败是终态，笼统写「更新」会让人以为
+# 后面还发生过别的事。
+_UPDATED_TIME_LABEL = {'completed': '完成', 'failed': '失败'}
+
+# 只有还在队列里等重试的状态，retry_after 才有意义。
+# 完成的路径不一定都会把它清掉（历史数据里就残留过），界面上就会在
+# 「已完成」旁边挂出一个「20:55 重试」——说的还是另一件事。
+RETRY_AFTER_STATUSES = frozenset({'pending', 'failed'})
+
+
+def build_task_timestamps(task: Dict[str, Any]) -> List[Dict[str, str]]:
+    """任务上要展示的时间点。
+
+    原来卡片/表格只有一列 updated_at，界面上只剩一个「刚刚」，
+    看不出它说的是刚创建还是刚传完。创建、最后变更、字幕质检分开列。
+    同名时间只留一条（新建任务 created_at == updated_at，不必写两遍）。
+    """
+    view = _as_mapping(task)
+    status = str(view.get('status') or '')
+
+    candidates = (
+        ('created', '创建', view.get('created_at')),
+        ('updated', _UPDATED_TIME_LABEL.get(status, '更新'), view.get('updated_at')),
+        ('qc', '字幕质检', view.get('subtitle_qc_checked_at')),
+    )
+
+    items: List[Dict[str, str]] = []
+    seen = set()
+    for key, label, value in candidates:
+        value = str(value) if value else ''
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        items.append({'key': key, 'label': label, 'value': value})
+    return items
+
+
 def prepare_task_view(task: Dict[str, Any], config: Optional[Dict[str, Any]] = None,
                       target: Optional[str] = None) -> Dict[str, Any]:
     """给模板用的合并视图：补上派生字段，模板直接读即可。"""
@@ -358,6 +396,8 @@ def prepare_task_view(task: Dict[str, Any], config: Optional[Dict[str, Any]] = N
     view['_status_icon'] = task_status_icon(status)
     view['_actions'] = build_task_actions(view, target=target)
     view['_subtitle_warnings'] = build_subtitle_warnings(view, config)
+    view['_timestamps'] = build_task_timestamps(view)
+    view['_show_retry'] = bool(view.get('retry_after')) and status in RETRY_AFTER_STATUSES
     view['_display_title'] = (
         view.get('video_title_translated') or view.get('video_title_original') or '未获取标题'
     )

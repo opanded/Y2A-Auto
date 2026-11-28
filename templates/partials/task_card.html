@@ -42,7 +42,17 @@
         {{ subtitle_warning_badges(tv._subtitle_warnings, 'card') }}
 
         <div class="mt-2 small text-muted d-flex flex-wrap gap-2">
-            <div><i class="bi bi-clock me-1"></i><span class="task-datetime" data-task-datetime data-datetime="{{ task.updated_at or task.created_at }}">{{ task.updated_at or task.created_at }}</span></div>
+            {% if tv._timestamps %}
+            <div class="task-times">
+                <i class="bi bi-clock me-1"></i>
+                {% for ts in tv._timestamps %}
+                <span class="task-time">
+                    <span class="task-time-label">{{ ts.label }}</span>
+                    <span class="task-datetime" data-datetime="{{ ts.value }}"{% if ts.key == 'updated' %} data-task-datetime{% endif %}>{{ ts.value }}</span>
+                </span>
+                {% endfor %}
+            </div>
+            {% endif %}
             <div class="vr mx-1"></div>
             <div>
                 {% if target == 'bilibili' %}
