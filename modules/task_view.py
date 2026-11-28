@@ -229,6 +229,9 @@ _ASR_WARNING_ZH = {
     'vad_no_speech': 'VAD未在音频中检测到语音活动',
     'vad_no_usable_window': 'VAD分割的语音片段均不可用',
     'asr_failed': 'ASR语音识别全部失败',
+    'asr_endpoint_unavailable':
+        'ASR 接口不可用（地址不存在或拒绝请求），请检查 WHISPER_BASE_URL 或改用支持'
+        '/audio/transcriptions 的服务；本次已跳过语音转写',
 }
 
 _SUBTITLE_WARNING_ZH = {

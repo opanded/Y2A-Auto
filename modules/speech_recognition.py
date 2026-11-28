@@ -11,7 +11,12 @@ import wave
 from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Optional, Tuple
 
-from .asr_api_client import AsrApiClient, AsrConfig
+from .asr_api_client import (
+    ASR_ENDPOINT_UNAVAILABLE_TOKEN,
+    AsrApiClient,
+    AsrConfig,
+    AsrEndpointUnavailableError,
+)
 from .ffmpeg_manager import get_ffmpeg_path, get_ffprobe_path
 from .speech_pipeline_settings import coerce_bool
 from .srt_transform_engine import SrtTransformConfig, SrtTransformEngine
@@ -438,6 +443,13 @@ class SpeechRecognizer:
         return aligned
 
     def _fallback_transcription(self, audio_wav: str, total_duration: float) -> List[AlignedSubtitleCue]:
+        endpoint_error = getattr(self._asr, 'last_endpoint_error', None)
+        if endpoint_error is not None:
+            # 端点本身就是坏的（404/405/401/403），切片重来 + 整段再来只会把
+            # 同一个错误多打几遍。实测一个 30 秒视频光重试就烧掉 35 秒。
+            self.last_warning_message = ASR_ENDPOINT_UNAVAILABLE_TOKEN
+            self.logger.error("跳过 ASR 兜底：接口不可用（%s）", endpoint_error)
+            return []
         chunk_cues = self._fallback_chunked_transcription(audio_wav, total_duration)
         if chunk_cues:
             return chunk_cues
@@ -465,7 +477,12 @@ class SpeechRecognizer:
             ownership_end_s=total_duration,
             source_pass='whole_audio',
         )
-        result = self._asr.transcribe_window(audio_wav, window=whole_window, segment_info='whole-audio')
+        try:
+            result = self._asr.transcribe_window(audio_wav, window=whole_window, segment_info='whole-audio')
+        except AsrEndpointUnavailableError as exc:
+            self.last_warning_message = ASR_ENDPOINT_UNAVAILABLE_TOKEN
+            self.logger.error("整段兜底转写跳过：ASR 接口不可用（%s）", exc)
+            return []
         aligned = self._srt.align_transcription_results([result], total_duration_s=total_duration)
         aligned = self._maybe_apply_ai_segmentation([result], aligned)
         if not aligned and result.failure_token:

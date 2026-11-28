@@ -118,6 +118,59 @@ class AsrRequestError(RuntimeError):
     pass
 
 
+class AsrEndpointUnavailableError(RuntimeError):
+    """ASR 接口本身不可用（路径不存在 / 不接受 POST / 鉴权被拒）。
+
+    这类错误重试多少次结果都一样，而按窗口+整段音频逐个试会把整条流水线
+    拖住：实测配置指向纯文本网关时，一个 30 秒视频光重试就烧掉 35 秒。
+    所以一旦认出来就立刻放弃整个 ASR，并把原因写清楚。
+    """
+
+    def __init__(self, message: str, status_code: Optional[int] = None):
+        self.status_code = status_code
+        super().__init__(message)
+
+
+# 这些状态码说明「请求根本没被当成一次转写请求」——网关没有这个路由、
+# 方法不允许、或者 key 不被接受。400/422 才可能是参数/格式问题。
+ENDPOINT_UNAVAILABLE_STATUSES = frozenset({401, 403, 404, 405})
+
+
+def _exception_status_code(exc: BaseException) -> Optional[int]:
+    """从异常链里挖 HTTP 状态码。
+
+    405 常常先被包成 AsrRequestError（它自己没有 status_code），
+    真正的状态码留在 __cause__/__context__ 上的 SDK 异常里，
+    所以这里顺着链一路找，而不是只看最外层。
+    """
+    seen = set()
+    node: Optional[BaseException] = exc
+    while node is not None and id(node) not in seen:
+        seen.add(id(node))
+
+        code = getattr(node, 'status_code', None)
+        if code is None:
+            response = getattr(node, 'response', None)
+            code = getattr(response, 'status_code', None)
+        if code is not None:
+            try:
+                return int(code)
+            except (TypeError, ValueError):
+                pass
+
+        node = node.__cause__ or node.__context__
+    return None
+
+
+def is_endpoint_unavailable(exc: BaseException) -> bool:
+    return _exception_status_code(exc) in ENDPOINT_UNAVAILABLE_STATUSES
+
+
+# 失败原因令牌：端点不可用要能和「识别不出来」区分开，
+# 否则用户只看到「ASR 全部失败」，不知道是配置问题。
+ASR_ENDPOINT_UNAVAILABLE_TOKEN = 'asr_endpoint_unavailable'
+
+
 class AsrHttpError(RuntimeError):
     def __init__(self, status_code: int, response_text: str):
         self.status_code = int(status_code)
@@ -148,6 +201,9 @@ class AsrApiClient:
         # last_failure_ratio 时拿到的是最差结局，而不是最后一批的乐观值。
         self._quality_round_max_batch: int = 0
         self._quality_round_worst_ratio: float = 0.0
+        # 端点根本不可用（404/405/401/403）时记在这一轮上：
+        # 后续 fallback 和剩下的窗口都没必要再打一遍。
+        self.last_endpoint_error: Optional[AsrEndpointUnavailableError] = None
         self._init_client()
 
     @staticmethod
@@ -750,6 +806,18 @@ class AsrApiClient:
             except AsrFormatIncompatibleError:
                 raise
             except Exception as exc:
+                # 端点不存在/方法不允许：重试只是把同一个 405 再打几遍，
+                # 每个窗口、整段音频各来一轮，用户看到的就是「转写卡很久」。
+                if is_endpoint_unavailable(exc):
+                    fatal = AsrEndpointUnavailableError(
+                        "ASR 接口不可用（HTTP %s），请检查 WHISPER_BASE_URL / 服务商是否支持 "
+                        "/audio/transcriptions；原始响应：%s"
+                        % (_exception_status_code(exc), str(exc)[:200]),
+                        status_code=_exception_status_code(exc),
+                    )
+                    self.last_endpoint_error = fatal
+                    self.logger.error("ASR endpoint unavailable for [%s]: %s", segment_desc, fatal)
+                    raise fatal from exc
                 self.logger.warning(
                     "ASR request failed for [%s] with %s: %s (attempt %d/%d)",
                     segment_desc,
@@ -1025,11 +1093,26 @@ class AsrApiClient:
         remaining_jobs = jobs
         if self._needs_serial_format_probe():
             idx, window, wav_path, segment_info = jobs[0]
-            result = self.transcribe_window(wav_path, window=window, segment_info=segment_info)
+            try:
+                result = self.transcribe_window(wav_path, window=window, segment_info=segment_info)
+            except AsrEndpointUnavailableError as exc:
+                self.last_endpoint_error = exc
+                result = AsrTranscriptionResult(
+                    provider=self.config.provider,
+                    response_format='',
+                    timestamp_mode='none',
+                    window=window,
+                    failure_token=ASR_ENDPOINT_UNAVAILABLE_TOKEN,
+                    metadata={'exception': str(exc)},
+                )
             results[idx] = result
             if not result.ok and result.timestamp_mode != 'srt':
                 total_failures += 1
             remaining_jobs = jobs[1:]
+
+        # 探针已经证明端点不可用：剩下的窗口一个都不用投，直接记失败。
+        if self.last_endpoint_error is not None:
+            remaining_jobs = []
 
         cancelled_jobs = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -1041,6 +1124,20 @@ class AsrApiClient:
                 idx, window = futures[future]
                 try:
                     result = future.result()
+                except AsrEndpointUnavailableError as exc:
+                    # 端点不可用是全局性问题：剩下的窗口一个都不用投了。
+                    self.last_endpoint_error = exc
+                    result = AsrTranscriptionResult(
+                        provider=self.config.provider,
+                        response_format='',
+                        timestamp_mode='none',
+                        window=window,
+                        failure_token=ASR_ENDPOINT_UNAVAILABLE_TOKEN,
+                        metadata={'exception': str(exc)},
+                    )
+                    for pending in futures:
+                        if pending.cancel():
+                            cancelled_jobs += 1
                 except Exception as exc:
                     result = AsrTranscriptionResult(
                         provider=self.config.provider,
@@ -1063,6 +1160,10 @@ class AsrApiClient:
 
         ordered: List[AsrTranscriptionResult] = []
         skipped_failures = 0
+        # 端点不可用导致的跳过，失败原因要跟着走，不能落回笼统的 asr_failed
+        skipped_token = (
+            ASR_ENDPOINT_UNAVAILABLE_TOKEN if self.last_endpoint_error is not None else 'asr_failed'
+        )
         for idx in range(len(windows)):
             result = results.get(idx)
             if result is None:
@@ -1074,7 +1175,7 @@ class AsrApiClient:
                     response_format='',
                     timestamp_mode='none',
                     window=windows[idx][0],
-                    failure_token='asr_failed',
+                    failure_token=skipped_token,
                 )
             ordered.append(result)
         total_failures += skipped_failures
