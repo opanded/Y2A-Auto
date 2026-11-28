@@ -1270,7 +1270,12 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
                 bar.style.width = '100%';
             }
             if (label) {
-                label.textContent = message || '上传失败';
+                const text = message || '上传失败';
+                // 表格行里状态列只有约 100px，塞原文只剩「bilibili上传异...」，
+                // 没有信息量。行内只给短标签，全文放 title；卡片够宽就显示原文。
+                const inTable = !!box.closest('tr');
+                label.textContent = inTable ? '上传失败' : text;
+                label.setAttribute('title', text);
                 label.classList.add('text-danger');
             }
             // 失败后按钮要恢复可点，否则用户没法重试（会一直卡在「上传中…」）

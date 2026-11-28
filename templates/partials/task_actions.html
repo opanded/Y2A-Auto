@@ -13,6 +13,8 @@
    ========================================================================== #}
 
 
+{# 上传类操作走 AJAX：不跳页，就地换成进度条。
+   其它操作（中止/删除/开始）仍走普通表单提交。 #}
 {% macro render_action(a, task_id, layout, back_url='') -%}
 {%- set css = 'btn-sm ' ~ a.css -%}
 {%- if layout == 'card' -%}
@@ -20,6 +22,7 @@
 {%- else -%}
     {%- set css = css ~ ' d-flex align-items-center justify-content-center task-action-btn' -%}
 {%- endif -%}
+{%- set is_upload = a.endpoint == 'force_upload_task_route' -%}
 
 {%- if a.kind == 'disabled' -%}
 <button type="button" class="{{ css }}" disabled{% if a.title %} title="{{ a.title }}"{% endif %}>
@@ -30,7 +33,8 @@
     <i class="bi bi-{{ a.icon }} me-1"></i> {{ a.label }}
 </a>
 {%- else -%}
-<form method="post" action="{{ url_for(a.endpoint, task_id=task_id) }}" class="m-0 p-0 d-inline">
+<form method="post" action="{{ url_for(a.endpoint, task_id=task_id) }}" class="m-0 p-0 d-inline"
+      {%- if is_upload %} data-ajax-upload="1"{% endif %}>
     {%- if a.extra_fields.get('delete_files') is not none %}
     <input type="hidden" name="delete_files" value="{{ a.extra_fields.get('delete_files') }}">
     {%- endif %}

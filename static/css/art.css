@@ -570,6 +570,31 @@ header .navbar {
     }
 }
 
+/* ---------- 手动上传进度条 ---------- */
+.task-upload-progress {
+    min-width: 0;
+}
+
+/* 报错可能很长（B站 137022 全句 + 我们的重试说明）。
+   限两行 + 省略号，完整内容放 title，避免把卡片撑高或挤掉标题。 */
+.task-upload-progress .task-upload-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    margin-top: .25rem;
+    line-height: 1.35;
+}
+
+/* 表格行里空间更窄，一行就够 */
+.tasks-table .task-upload-progress .task-upload-label {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+}
+
 /* ---------- 标签：多出来的部分收进可展开的 +N ---------- */
 .tag-more {
     display: inline-block;
