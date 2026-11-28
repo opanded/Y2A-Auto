@@ -1,0 +1,88 @@
+{# 一条监控记录 = 一张玻璃卡片。
+   监控主页的「最近的监控记录」和单个配置的「监控历史」共用，
+   两处之前是两套表格（列还不一样），改一处忘一处的老问题。 #}
+
+{% macro record_card(record, show_config=False) -%}
+{%- set vtype = (record.video_type or 'video') -%}
+{%- set type_class = 'is-short' if vtype == 'short' else ('is-live' if vtype == 'live' else '') -%}
+{%- set dur_seconds = record.duration|parse_youtube_duration if record.duration else 0 -%}
+<article class="record-card {{ type_class }}" data-record-card data-video-id="{{ record.video_id }}">
+
+    <a class="rc-title" href="https://www.youtube.com/watch?v={{ record.video_id }}"
+       target="_blank" rel="noopener" title="{{ record.video_title }}">{{ record.video_title }}</a>
+
+    <div class="rc-sub">
+        {% if vtype == 'short' %}<span class="mc-chip is-short">短视频</span>
+        {% elif vtype == 'live' %}<span class="mc-chip is-live">直播</span>{% endif %}
+        <span class="rc-channel" title="{{ record.channel_title }}"><i class="bi bi-person-badge"></i>{{ record.channel_title }}</span>
+        {% if dur_seconds > 0 %}
+        {%- set dh = dur_seconds // 3600 -%}
+        {%- set dm = (dur_seconds % 3600) // 60 -%}
+        {%- set ds = dur_seconds % 60 -%}
+        <span class="rc-sep">·</span>
+        <span class="rc-dur"><i class="bi bi-stopwatch"></i>{% if dh > 0 %}{{ '%d:%02d:%02d'|format(dh, dm, ds) }}{% else %}{{ '%d:%02d'|format(dm, ds) }}{% endif %}</span>
+        {% endif %}
+        {% if record.published_at %}
+        <span class="rc-sep">·</span>
+        <span class="rc-pub" title="视频发布时间"><i class="bi bi-calendar3"></i>{{ record.published_at[:10] }}</span>
+        {% endif %}
+    </div>
+
+    <div class="rc-metrics">
+        <div class="rc-metric">
+            <span class="rc-metric-v">{{ record.view_count|compact_num }}</span>
+            <span class="rc-metric-k"><i class="bi bi-eye"></i>播放</span>
+        </div>
+        <div class="rc-metric">
+            <span class="rc-metric-v">{{ record.like_count|compact_num }}</span>
+            <span class="rc-metric-k"><i class="bi bi-hand-thumbs-up"></i>点赞</span>
+        </div>
+        <div class="rc-metric">
+            <span class="rc-metric-v">{{ record.comment_count|compact_num }}</span>
+            <span class="rc-metric-k"><i class="bi bi-chat-left-text"></i>评论</span>
+        </div>
+    </div>
+
+    <div class="rc-foot">
+        <div class="rc-meta">
+            {% if show_config and record.config_name %}
+            <span class="rc-config" title="监控配置"><i class="bi bi-broadcast"></i>{{ record.config_name }}</span>
+            <span class="rc-sep">·</span>
+            {% endif %}
+            <time class="rc-time" datetime="{{ record.run_time }}" title="抓取时间">{{ record.run_time[5:16] }}</time>
+        </div>
+        <div class="rc-actions">
+            {% if record.added_to_tasks %}
+            <span class="rc-status is-added" data-record-status><i class="bi bi-check2-circle"></i>已加入队列</span>
+            {% else %}
+            <span class="rc-status" data-record-status>未加入</span>
+            {% endif %}
+            {% if not record.added_to_tasks %}
+            <button type="button" class="rc-btn is-add" title="添加到任务队列"
+                    onclick="addToTasks('{{ record.video_id }}', {{ record.config_id|int }}, this)">
+                <i class="bi bi-plus-lg"></i>
+            </button>
+            {% endif %}
+            <a class="rc-btn is-yt" href="https://www.youtube.com/watch?v={{ record.video_id }}"
+               target="_blank" rel="noopener" title="在 YouTube 中查看">
+                <i class="bi bi-youtube"></i>
+            </a>
+        </div>
+    </div>
+</article>
+{%- endmacro %}
+
+
+{# 列表：空状态也统一在这里 #}
+{% macro record_grid(history, show_config=False, empty_text='还没有监控记录。') -%}
+{% if history %}
+<div class="record-grid">
+    {% for record in history %}{{ record_card(record, show_config) }}{% endfor %}
+</div>
+{% else %}
+<div class="record-empty">
+    <i class="bi bi-inbox"></i>
+    <span>{{ empty_text }}</span>
+</div>
+{% endif %}
+{%- endmacro %}

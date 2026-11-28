@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'partials/monitor_record_card.html' import record_grid %}
 
 {% block title %}YouTube监控 - Y2A-Auto{% endblock %}
 
@@ -164,69 +165,7 @@
             {% endif %}
         </div>
         {% if history %}
-        <div class="table-responsive">
-            <table class="table table-striped history-table">
-                <thead class="table-dark">
-                    <tr>
-                        <th>时间</th>
-                        <th>配置名称</th>
-                        <th>视频标题</th>
-                        <th>频道</th>
-                        <th>观看数</th>
-                        <th>点赞数</th>
-                        <th>评论数</th>
-                        <th>状态</th>
-                        <th>操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for record in history %}
-                    <tr>
-                        <td data-label="时间"><small>{{ record.run_time }}</small></td>
-                        <td data-label="配置名称">{{ record.config_name }}</td>
-                        <td data-label="视频标题">
-                            <div class="text-truncate-300" title="{{ record.video_title }}">
-                                {% if record.video_type %}
-                                    {% if record.video_type == 'short' %}
-                                        <span class="badge bg-info text-dark" title="短视频">短</span>
-                                    {% elif record.video_type == 'live' %}
-                                        <span class="badge bg-danger" title="直播">直播</span>
-                                    {% endif %}
-                                {% endif %}
-                                {{ record.video_title }}
-                            </div>
-                        </td>
-                        <td data-label="频道">{{ record.channel_title }}</td>
-                        <td data-label="观看数">{{ record.view_count|int }}</td>
-                        <td data-label="点赞数">{{ record.like_count|int }}</td>
-                        <td data-label="评论数">{{ record.comment_count|int }}</td>
-                        <td data-label="状态">
-                            {% if record.added_to_tasks %}
-                            <span class="badge bg-success">已添加</span>
-                            {% else %}
-                            <span class="badge bg-secondary">未添加</span>
-                            {% endif %}
-                        </td>
-                        <td data-label="操作">
-                            <div class="btn-group" role="group">
-                                <a href="https://www.youtube.com/watch?v={{ record.video_id }}" 
-                                   target="_blank" rel="noopener" class="btn btn-outline-danger btn-icon" title="在YouTube中查看">
-                                <i class="bi bi-youtube"></i>
-                            </a>
-                                {% if not record.added_to_tasks %}
-                                <button type="button" class="btn btn-outline-success btn-icon" 
-                                        onclick="addToTasks('{{ record.video_id }}', '{{ record.config_id }}')" 
-                                        title="添加到任务队列">
-                                    <i class="bi bi-plus-circle"></i>
-                                </button>
-                                {% endif %}
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        {{ record_grid(history, show_config=True, empty_text='') }}
         {% else %}
         <div class="alert alert-info">
             <i class="bi bi-info-circle"></i> 还没有监控记录。
@@ -239,18 +178,10 @@
 
 {% block extra_css %}
 <style>
-.table th {
-    border-top: none;
-    font-weight: 600;
-}
+/* 配置卡片和记录卡片的玻璃样式都在 art.css 里，
+   这里只留页面级的零碎；原先那套表格转堆叠的媒体查询已随表格一起删除。 */
 .badge {
     font-size: 0.78em;
-}
-.text-truncate-300 {
-    max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 /* Consistent icon button size */
 .btn-icon {
@@ -261,72 +192,17 @@
     justify-content: center;
     padding: 0;
 }
-
-/* Responsive: convert table to stacked card/list on small screens */
-@media (max-width: 768px) {
-    .youtube-monitor-table thead,
-    .history-table thead {
-        display: none;
-    }
-    .youtube-monitor-table tbody tr,
-    .history-table tbody tr {
-        display: block;
-        margin-bottom: 0.7rem;
-        border: 1px solid var(--y2a-border, rgba(0,0,0,0.06));
-        border-radius: .35rem;
-        padding: .35rem;
-        /* 用变量而不是写死白色：深色主题下白色卡片配浅色文字＝白底白字 */
-        background: var(--y2a-bg-elevated, rgba(255,255,255,0.98));
-    }
-    /* Stack label above value for each cell to reduce horizontal clutter */
-    .youtube-monitor-table tbody td,
-    .history-table tbody td {
-        display: block;
-        padding: .45rem .65rem;
-        border-bottom: none;
-    }
-    .youtube-monitor-table tbody td:before,
-    .history-table tbody td:before {
-        content: attr(data-label);
-        display: block;
-        font-weight: 700;
-        /* 用变量而不是写死 #222：深色主题下硬编码深灰会变成暗底暗字 */
-        color: var(--y2a-text, #222);
-        margin-bottom: .25rem;
-        font-size: .92rem;
-    }
-    /* Ensure cell content flows vertically */
-    .youtube-monitor-table tbody td > *,
-    .history-table tbody td > * {
-        display: block;
-    }
-    .text-truncate-300 {
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    /* Right align action buttons and keep them on a single line */
-    .youtube-monitor-table tbody td[data-label="操作"],
-    .history-table tbody td[data-label="操作"] {
-        text-align: right;
-        padding-right: .8rem;
-    }
-    /* Slightly smaller icon buttons on mobile */
+@media (max-width: 767.98px) {
     .btn-icon {
         width: 30px;
         height: 30px;
-    }
-    /* Make name stand out but not too large */
-    .youtube-monitor-table tbody td[data-label="名称"] strong,
-    .history-table tbody td[data-label="配置名称"] {
-        font-size: 1rem;
     }
 }
 </style>
 {% endblock %}
 
 {% block extra_js %}
+{% include 'partials/monitor_record_js.html' %}
 <script>
 const monitorRunStatusEndpointTemplate = '{{ url_for("youtube_monitor_run_status", operation_id="__operation_id__") }}';
 
@@ -416,71 +292,6 @@ function bindMonitorRunForms() {
     });
 }
 
-function addToTasks(videoId, configId) {
-    if (!confirm('确定要将此视频添加到任务队列吗？')) {
-        return;
-    }
-    
-    const button = event.target.closest('button');
-    const originalHtml = button.innerHTML;
-    button.disabled = true;
-    button.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-    
-    fetch('/youtube_monitor/add_to_tasks', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            video_id: videoId,
-            config_id: parseInt(configId)
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // 成功后隐藏按钮并更新状态
-            button.style.display = 'none';
-            const statusCell = button.closest('tr').querySelector('td:nth-last-child(2)');
-            statusCell.innerHTML = '<span class="badge bg-success">已添加</span>';
-            
-            // 显示成功消息
-            showAlert('success', data.message);
-        } else {
-            // 失败后恢复按钮
-            button.disabled = false;
-            button.innerHTML = originalHtml;
-            showAlert('danger', data.message);
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        button.disabled = false;
-        button.innerHTML = originalHtml;
-        showAlert('danger', '操作失败，请重试');
-    });
-}
-
-function showAlert(type, message) {
-    // 创建并显示提示消息
-    const alertDiv = document.createElement('div');
-    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
-    alertDiv.innerHTML = `
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    
-    // 插入到页面顶部
-    const container = document.querySelector('.container-fluid') || document.body;
-    container.insertBefore(alertDiv, container.firstChild);
-    
-    // 3秒后自动消失
-    setTimeout(() => {
-        if (alertDiv.parentNode) {
-            alertDiv.remove();
-        }
-    }, 3000);
-}
 
 document.addEventListener('DOMContentLoaded', bindMonitorRunForms);
 </script>

@@ -1,0 +1,64 @@
+{# 监控记录卡片的行为：加入任务队列 + 就地更新卡片状态。
+   监控主页与单个配置的历史页共用（两处原本各写一份 addToTasks，
+   其中一份还把按钮藏在表格单元格里，改成卡片后找不到目标）。 #}
+<script>
+function addToTasks(videoId, configId, button) {
+    if (!button || button.disabled) {
+        return;
+    }
+    if (!confirm('确定要将此视频添加到任务队列吗？')) {
+        return;
+    }
+
+    const card = button.closest('[data-record-card]');
+    const originalHtml = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<i class="bi bi-hourglass-split"></i>';
+
+    fetch('/youtube_monitor/add_to_tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            video_id: videoId,
+            config_id: parseInt(configId, 10)
+        })
+    })
+    .then((response) => response.json())
+    .then((data) => {
+        if (!data.success) {
+            throw new Error(data.message || '添加到任务队列失败');
+        }
+        const status = card ? card.querySelector('[data-record-status]') : null;
+        if (status) {
+            status.className = 'rc-status is-added';
+            status.innerHTML = '<i class="bi bi-check2-circle"></i>已加入队列';
+        }
+        button.remove();
+        showAlert('success', data.message);
+    })
+    .catch((error) => {
+        console.error('Error:', error);
+        button.disabled = false;
+        button.innerHTML = originalHtml;
+        showAlert('danger', error.message || '操作失败，请重试');
+    });
+}
+
+function showAlert(type, message) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+
+    const container = document.querySelector('.container-fluid') || document.body;
+    container.insertBefore(alertDiv, container.firstChild);
+
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.remove();
+        }
+    }, 3000);
+}
+</script>

@@ -257,14 +257,16 @@ header .navbar {
 
 /* 玻璃要「有东西可折射」才显得像玻璃。背景是纯色时 backdrop-filter 看不出来，
    所以在网格底下铺两团低饱和色光，卡片透过去就有了层次。 */
-.monitor-grid {
+.monitor-grid,
+.record-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: .9rem;
     position: relative;
 }
 
-.monitor-grid::before {
+.monitor-grid::before,
+.record-grid::before {
     content: "";
     position: absolute;
     inset: -1.5rem -.5rem;
@@ -277,14 +279,16 @@ header .navbar {
         radial-gradient(30% 34% at 48% 92%, rgba(13, 202, 240, .12), transparent 70%);
 }
 
-[data-theme="dark"] .monitor-grid::before {
+[data-theme="dark"] .monitor-grid::before,
+[data-theme="dark"] .record-grid::before {
     background:
         radial-gradient(38% 42% at 18% 8%, rgba(77, 143, 253, .22), transparent 70%),
         radial-gradient(34% 40% at 82% 34%, rgba(124, 92, 255, .18), transparent 72%),
         radial-gradient(30% 34% at 48% 92%, rgba(13, 202, 240, .14), transparent 70%);
 }
 
-.monitor-card {
+.monitor-card,
+.record-card {
     position: relative;
     z-index: 1;
     display: flex;
@@ -307,7 +311,8 @@ header .navbar {
 }
 
 /* 顶部一道斜向高光，玻璃的「反射」来源 */
-.monitor-card::before {
+.monitor-card::before,
+.record-card::before {
     content: "";
     position: absolute;
     inset: 0 0 auto 0;
@@ -317,11 +322,13 @@ header .navbar {
     pointer-events: none;
 }
 
-.monitor-card > * {
+.monitor-card > *,
+.record-card > * {
     position: relative;
 }
 
-.monitor-card:hover {
+.monitor-card:hover,
+.record-card:hover {
     transform: translateY(-2px);
     border-color: rgba(13, 110, 253, .28);
     box-shadow:
@@ -456,7 +463,8 @@ header .navbar {
 }
 
 /* ---------- 深色：玻璃改成「暗色玻璃」 ---------- */
-[data-theme="dark"] .monitor-card {
+[data-theme="dark"] .monitor-card,
+[data-theme="dark"] .record-card {
     background-color: rgba(30, 35, 44, .55);
     border-color: rgba(120, 150, 220, .18);
     box-shadow:
@@ -466,11 +474,13 @@ header .navbar {
         0 18px 38px -26px rgba(0, 0, 0, .9);
 }
 
-[data-theme="dark"] .monitor-card::before {
+[data-theme="dark"] .monitor-card::before,
+[data-theme="dark"] .record-card::before {
     background: linear-gradient(160deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 58%);
 }
 
-[data-theme="dark"] .monitor-card:hover {
+[data-theme="dark"] .monitor-card:hover,
+[data-theme="dark"] .record-card:hover {
     border-color: rgba(120, 150, 220, .34);
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, .09),
@@ -506,9 +516,276 @@ header .navbar {
 
 /* 窄屏：单列，避免 340px 最小宽度撑出横向滚动 */
 @media (max-width: 575.98px) {
-    .monitor-grid {
+    .monitor-grid,
+    .record-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ---------- 监控记录卡片 ----------
+   玻璃材质和配置卡片完全共用（.record-card 已并入 .monitor-card 的选择器组），
+   这里只加记录特有的排布：左缘类型色条、三格数据、底部一行元信息 + 操作。 */
+.record-card {
+    padding: .75rem .9rem .6rem;
+    gap: 0;
+    overflow: hidden;
+}
+
+/* 左缘一道按视频类型上色的细条：短视频 / 直播 / 普通视频一眼可分 */
+.record-card::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .9rem;
+    bottom: .9rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, #0d6efd, #5fe2ff);
+    /* 深色底下蓝色那半段容易糊进背景，给一圈同色柔光把它托起来 */
+    box-shadow: 0 0 10px rgba(13, 110, 253, .55);
+}
+
+.record-card.is-short::after {
+    background: linear-gradient(180deg, #0aa2c0, #5fe2ff);
+    box-shadow: 0 0 10px rgba(13, 202, 240, .6);
+}
+
+.record-card.is-live::after {
+    background: linear-gradient(180deg, #dc3545, #ff9aa2);
+    box-shadow: 0 0 10px rgba(220, 53, 69, .6);
+}
+
+.rc-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: .95rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--y2a-text);
+    text-decoration: none;
+}
+
+.rc-title:hover {
+    color: #0d6efd;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+[data-theme="dark"] .rc-title:hover {
+    color: #79c0ff;
+}
+
+.rc-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin-top: .4rem;
+    font-size: .76rem;
+    color: var(--y2a-text-muted);
+}
+
+.rc-sub i {
+    font-size: .92em;
+    opacity: .85;
+}
+
+.rc-channel,
+.rc-dur,
+.rc-pub {
+    display: inline-flex;
+    align-items: center;
+    gap: .22rem;
+    min-width: 0;
+}
+
+.rc-channel {
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.rc-sep {
+    opacity: .45;
+}
+
+/* 三个数字：大字 + 小标签，等宽数字避免逐行跳动 */
+.rc-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .3rem;
+    /* 让这一行吃掉多余高度，footer 就贴在卡片底部（flex 里 margin 不合并） */
+    margin: .55rem 0 auto;
+}
+
+.rc-metric {
+    display: flex;
+    flex-direction: column;
+    gap: .05rem;
+    min-width: 0;
+}
+
+.rc-metric-v {
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--y2a-text);
+    line-height: 1.2;
+}
+
+.rc-metric-k {
+    display: inline-flex;
+    align-items: center;
+    gap: .22rem;
+    font-size: .68rem;
+    color: var(--y2a-text-muted);
+}
+
+.rc-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: .5rem;
+    padding-top: .45rem;
+    border-top: 1px solid rgba(13, 110, 253, .1);
+}
+
+[data-theme="dark"] .rc-foot {
+    border-top-color: rgba(120, 150, 220, .16);
+}
+
+.rc-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .3rem;
+    min-width: 0;
+    font-size: .72rem;
+    color: var(--y2a-text-muted);
+}
+
+.rc-config {
+    display: inline-flex;
+    align-items: center;
+    gap: .22rem;
+    max-width: 11rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.rc-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.rc-actions {
+    display: flex;
+    align-items: center;
+    gap: .28rem;
+    flex-shrink: 0;
+}
+
+.rc-status {
+    font-size: .7rem;
+    color: var(--y2a-text-muted);
+    white-space: nowrap;
+}
+
+.rc-status.is-added {
+    display: inline-flex;
+    align-items: center;
+    gap: .22rem;
+    color: #198754;
+}
+
+[data-theme="dark"] .rc-status.is-added {
+    color: #4ade80;
+}
+
+/* 操作按钮：细描边方块，hover 才有颜色，不跟标题抢注意力 */
+.rc-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: .55rem;
+    border: 1px solid rgba(13, 110, 253, .2);
+    background: rgba(255, 255, 255, .55);
+    color: var(--y2a-text);
+    font-size: .82rem;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color .2s ease, border-color .2s ease, color .2s ease;
+}
+
+.rc-btn:hover {
+    background: rgba(13, 110, 253, .12);
+    border-color: rgba(13, 110, 253, .38);
+    color: #0d6efd;
+}
+
+.rc-btn.is-add:hover {
+    background: rgba(25, 135, 84, .12);
+    border-color: rgba(25, 135, 84, .4);
+    color: #198754;
+}
+
+.rc-btn.is-yt:hover {
+    background: rgba(220, 53, 69, .1);
+    border-color: rgba(220, 53, 69, .38);
+    color: #dc3545;
+}
+
+[data-theme="dark"] .rc-btn {
+    background: rgba(255, 255, 255, .05);
+    border-color: rgba(120, 150, 220, .24);
+    color: #cfd8e6;
+}
+
+[data-theme="dark"] .rc-btn:hover {
+    background: rgba(77, 143, 253, .18);
+    border-color: rgba(77, 143, 253, .45);
+    color: #9ecbff;
+}
+
+[data-theme="dark"] .rc-btn.is-add:hover {
+    background: rgba(74, 222, 128, .14);
+    border-color: rgba(74, 222, 128, .4);
+    color: #4ade80;
+}
+
+[data-theme="dark"] .rc-btn.is-yt:hover {
+    background: rgba(248, 81, 73, .16);
+    border-color: rgba(248, 81, 73, .4);
+    color: #ff8a85;
+}
+
+/* 空状态 */
+.record-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    padding: 2.2rem 1rem;
+    border-radius: .9rem;
+    border: 1px dashed rgba(120, 150, 220, .32);
+    color: var(--y2a-text-muted);
+    font-size: .9rem;
+}
+
+.record-empty i {
+    font-size: 1.3rem;
+    opacity: .7;
 }
 
 /* ---------- 窄屏导航菜单 ----------

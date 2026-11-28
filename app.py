@@ -1830,8 +1830,32 @@ def parse_youtube_duration(duration_str):
     
     return hours * 3600 + minutes * 60 + seconds
 
+def format_compact_number(value):
+    """把计数压成中文习惯的短写：12345 -> 1.2万，1.23亿 -> 1.2亿。
+
+    监控记录卡片里三个数字并排，完整位数会把卡片撑开。
+    取不到的计数显示「—」而不是 0，免得把「没抓到」说成「没有互动」。
+    """
+    if value is None or value == '':
+        return '—'
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        return '—'
+
+    def _trim(x):
+        text = f'{x:.1f}'
+        return text[:-2] if text.endswith('.0') else text
+
+    if abs(num) >= 100_000_000:
+        return _trim(num / 100_000_000) + '亿'
+    if abs(num) >= 10_000:
+        return _trim(num / 10_000) + '万'
+    return f'{num:,}'
+
 # 注册模板过滤器
 app.jinja_env.filters['parse_youtube_duration'] = parse_youtube_duration
+app.jinja_env.filters['compact_num'] = format_compact_number
 
 ALIYUN_LABEL_MAP = {
     "pornographic_adult": "疑似色情内容",
