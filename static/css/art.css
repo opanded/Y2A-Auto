@@ -522,6 +522,34 @@ header .navbar {
     }
 }
 
+/* 监控配置卡的操作按钮：与记录卡 .rc-btn 同一套中性幽灵语言，
+   hover 才给语义色（运行绿 / 历史·编辑·集合蓝 / 删除红） */
+.mc-actions .rc-btn {
+    width: 2.05rem;
+    height: 2.05rem;
+    font-size: .88rem;
+    border-radius: .5rem;
+}
+
+.mc-actions .rc-btn.is-danger:hover {
+    background: rgba(220, 53, 69, .1);
+    border-color: rgba(220, 53, 69, .42);
+    color: #dc3545;
+}
+
+[data-theme="dark"] .mc-actions .rc-btn.is-danger:hover {
+    background: rgba(248, 81, 73, .16);
+    border-color: rgba(248, 81, 73, .4);
+    color: #ff8a85;
+}
+
+/* 禁用按钮：去掉浑浊的半透明彩底，统一降饱和灰化 */
+.task-action-btn:disabled,
+.tasks-table .btn:disabled {
+    opacity: .4;
+    filter: saturate(.15) brightness(.9);
+}
+
 /* ---------- 监控记录卡片 ----------
    玻璃材质和配置卡片完全共用（.record-card 已并入 .monitor-card 的选择器组），
    这里只加记录特有的排布：左缘类型色条、三格数据、底部一行元信息 + 操作。 */
@@ -786,6 +814,63 @@ header .navbar {
 .record-empty i {
     font-size: 1.3rem;
     opacity: .7;
+}
+
+/* ---------- 页面标题区：全站统一（首页 hero 除外） ---------- */
+.page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.page-head-title {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-width: 0;
+}
+
+.page-head-icon {
+    width: 2.6rem;
+    height: 2.6rem;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: .75rem;
+    font-size: 1.25rem;
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 8px 18px -10px rgba(13, 110, 253, .6);
+}
+
+.page-head-icon.accent-primary { background: linear-gradient(135deg, #0d6efd, #4b9bff); }
+.page-head-icon.accent-danger  { background: linear-gradient(135deg, #b02a37, #ef6a74); }
+.page-head-icon.accent-violet  { background: linear-gradient(135deg, #5b3fd6, #9a7bff); }
+.page-head-icon.accent-warning { background: linear-gradient(135deg, #c98a00, #ffcf5c); }
+
+.page-head h2 {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.25;
+    color: var(--y2a-text);
+}
+
+.page-head-sub {
+    margin: .2rem 0 0;
+    font-size: .85rem;
+    color: var(--y2a-text-muted);
+}
+
+.page-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
 }
 
 /* ---------- 任务列表视图：工具栏 / 分区 / 拖拽 ---------- */

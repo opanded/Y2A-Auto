@@ -7,14 +7,18 @@
      data-tasks-stream="{{ url_for('tasks_event_stream') }}"
      data-task-fragment-template="{{ url_for('task_fragment', task_id='__TASK_ID__') }}">
     {% set failed_tasks = tasks|selectattr('status', 'equalto', 'failed')|list if tasks else [] %}
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-        <div class="d-flex align-items-center gap-2">
-            <h2 class="mb-0">任务列表</h2>
+    <header class="page-head">
+        <div class="page-head-title">
+            <span class="page-head-icon accent-primary"><i class="bi bi-film"></i></span>
+            <div>
+                <h2>任务列表</h2>
+                <p class="page-head-sub">下载、翻译、投稿全流程任务</p>
+            </div>
             <div id="tasksRefreshIndicator" class="d-none" aria-hidden="true">
                 <span class="spinner-border spinner-border-sm text-primary" role="status" aria-label="正在刷新"></span>
             </div>
         </div>
-        <div class="d-flex gap-2 flex-wrap align-items-center">
+        <div class="page-head-actions">
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addTaskModal">
                 <i class="bi bi-plus-circle"></i> 新建任务
             </button>

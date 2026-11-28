@@ -109,7 +109,7 @@
 }
 
 [data-theme="dark"] .settings-container h2 {
-    color: var(--bs-link-color);
+    color: inherit;
 }
 
 [data-theme="dark"] .settings-nav .nav-link {

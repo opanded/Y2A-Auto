@@ -4,11 +4,17 @@
 {% block title %}YouTube监控 - Y2A-Auto{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2><i class="bi bi-youtube text-danger"></i> YouTube监控系统</h2>
-    <div>
+<header class="page-head">
+    <div class="page-head-title">
+        <span class="page-head-icon accent-danger"><i class="bi bi-youtube"></i></span>
+        <div>
+            <h2>YouTube监控系统</h2>
+            <p class="page-head-sub">频道轮询与关键词回填，命中后自动建任务</p>
+        </div>
+    </div>
+    <div class="page-head-actions">
         <form method="POST" action="{{ url_for('youtube_monitor_restore_configs') }}" class="d-inline me-2" onsubmit="return confirm('确定要从配置文件恢复监控配置吗？这将从 config/youtube_monitor/ 目录中读取配置文件并恢复到数据库中。')">
-            <button type="submit" class="btn btn-outline-info">
+            <button type="submit" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-clockwise"></i> 恢复配置
             </button>
         </form>
@@ -16,7 +22,7 @@
             <i class="bi bi-plus-circle"></i> 新建监控
         </a>
     </div>
-</div>
+</header>
 
 <!-- 监控配置：卡片式（表格在 12 个配置时要横向扫 7 列，读一屏只能看到 5 条） -->
 <div class="row mb-5">
@@ -168,22 +174,22 @@
                     </div>
                     <div class="mc-actions">
                         <form method="POST" action="{{ url_for('youtube_monitor_run', config_id=config.id) }}" class="d-inline monitor-run-form">
-                            <button type="submit" class="btn btn-sm btn-outline-success btn-icon" title="立即运行">
+                            <button type="submit" class="rc-btn is-add" title="立即运行">
                                 <i class="bi bi-play-fill"></i>
                             </button>
                         </form>
-                        <a href="{{ url_for('youtube_monitor_history', config_id=config.id) }}" class="btn btn-sm btn-outline-info btn-icon" title="查看历史">
+                        <a href="{{ url_for('youtube_monitor_history', config_id=config.id) }}" class="rc-btn" title="查看历史">
                             <i class="bi bi-clock-history"></i>
                         </a>
-                        <a href="{{ url_for('youtube_monitor_config_edit', config_id=config.id) }}" class="btn btn-sm btn-outline-warning btn-icon" title="编辑">
+                        <a href="{{ url_for('youtube_monitor_config_edit', config_id=config.id) }}" class="rc-btn" title="编辑">
                             <i class="bi bi-pencil"></i>
                         </a>
-                        <button type="button" class="btn btn-sm btn-outline-secondary btn-icon"
+                        <button type="button" class="rc-btn"
                                 data-group-menu data-id="{{ config.id }}" title="归入集合">
                             <i class="bi bi-collection"></i>
                         </button>
                         <form method="POST" action="{{ url_for('youtube_monitor_config_delete', config_id=config.id) }}" class="d-inline" onsubmit="return confirm('确定要删除监控配置 ' + {{ config.name|tojson }} + ' 吗？')">
-                            <button type="submit" class="btn btn-sm btn-outline-danger btn-icon" title="删除">
+                            <button type="submit" class="rc-btn is-danger" title="删除">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </form>

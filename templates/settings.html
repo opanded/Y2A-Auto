@@ -16,17 +16,20 @@
 {% set moderation_ready = config.get('ALIYUN_ACCESS_KEY_ID') and config.get('ALIYUN_ACCESS_KEY_SECRET') %}
 
 <div class="settings-container">
-    <div class="settings-page-header">
-        <div>
-            <h2 class="mb-1">系统设置</h2>
-            <p class="section-lead mb-0">按使用频率重组流程、账号、AI、维护与安全设置，常用项优先，高级项按需展开。</p>
+    <header class="page-head mb-3">
+        <div class="page-head-title">
+            <span class="page-head-icon accent-violet"><i class="bi bi-gear"></i></span>
+            <div>
+                <h2>系统设置</h2>
+                <p class="page-head-sub">按使用频率重组流程、账号、AI、维护与安全设置，常用项优先，高级项按需展开。</p>
+            </div>
         </div>
-        <div class="settings-page-tags">
+        <div class="page-head-actions settings-page-tags">
             <span class="badge rounded-pill text-bg-light">运营优先</span>
             <span class="badge rounded-pill text-bg-light">单页保存</span>
             <span class="badge rounded-pill text-bg-light">高级项折叠</span>
         </div>
-    </div>
+    </header>
 
     <div class="settings-search-bar mb-3">
         <div class="input-group">
