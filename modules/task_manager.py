@@ -4179,11 +4179,11 @@ class TaskProcessor:
             # 韩国/美国/港台均可用）。经备用地区出口（默认韩国 17891）重试一次。
             geo_proxies = [
                 p.strip() for p in
-                str(config.get('GEO_FALLBACK_PROXIES')
-                    or config.get('GEO_FALLBACK_PROXY') or '').split('|')
+                str(self.config.get('GEO_FALLBACK_PROXIES')
+                    or self.config.get('GEO_FALLBACK_PROXY') or '').split('|')
                 if p.strip()
             ]
-            if _as_bool(config.get('GEO_FALLBACK_ENABLED', True)) and geo_proxies:
+            if _as_bool(self.config.get('GEO_FALLBACK_ENABLED', True)) and geo_proxies:
                 from modules.youtube_handler import _redact_proxy_url
                 for geo_proxy in geo_proxies:
                     task_logger.warning(f"地区限制：经备用地区出口重试下载（{_redact_proxy_url(geo_proxy)}）")

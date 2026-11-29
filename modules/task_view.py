@@ -142,10 +142,11 @@ def build_task_actions(task: Dict[str, Any], target: Optional[str] = None) -> Li
         base.update(kw)
         actions.append(base)
 
-    def form(endpoint, label, icon, css, *, title='', confirm='', extra=None, note=''):
+    def form(endpoint, label, icon, css, *, title='', confirm='', extra=None, note='',
+             ajax=False):
         _add(kind='form', endpoint=endpoint, kwargs={'task_id': task_id}, label=label,
              icon=icon, css=css, title=title, confirm=confirm,
-             extra_fields=extra or {}, note=note)
+             extra_fields=extra or {}, note=note, ajax=ajax)
 
     def link(endpoint, label, icon, css, *, title=''):
         _add(kind='link', endpoint=endpoint, kwargs={'task_id': task_id}, label=label,
@@ -178,12 +179,12 @@ def build_task_actions(task: Dict[str, Any], target: Optional[str] = None) -> Li
                  title=f'该任务原定 {retry_after} 自动重试，点此立即上传',
                  note=f'{retry_after[11:16]} 将自动重试')
         else:
-            form('start_task_route', '开始', 'play-fill', 'btn-primary')
+            form('start_task_route', '开始', 'play-fill', 'btn-primary', ajax=True)
 
     elif status == 'failed':
         _, can_retry, _color = task_failure_category(task)
         if can_retry:
-            form('start_task_route', '重试', 'arrow-repeat', 'btn-primary')
+            form('start_task_route', '重试', 'arrow-repeat', 'btn-primary', ajax=True)
         else:
             cat = task_failure_category(task)[0]
             _add(kind='disabled', label='不可重试', icon='slash-circle',

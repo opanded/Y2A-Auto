@@ -2686,17 +2686,32 @@ def start_task_route(task_id):
     # 启动任务处理
     success = start_task(task_id, config)
     
+    # AJAX（任务页「重试/开始」按钮）：返回 JSON，不跳页 —— 任务行由
+    # SSE 实时更新，用户能就地看到重试进度；普通表单提交仍走 flash+跳转，
+    # 但跳回来源页（保留 失败/需处理 等筛选视图），而不是无筛选的任务页。
+    if _is_ajax_request():
+        return jsonify({
+            'success': bool(success),
+            'task_id': task_id,
+            'message': ('任务已启动，自动模式将会自动完成下载、处理和上传'
+                        if success and config.get('AUTO_MODE_ENABLED', False)
+                        else '任务处理已启动' if success else '启动任务处理失败'),
+        }), (200 if success else 400)
+
     if success:
         # 检查是否是自动模式
         if config.get('AUTO_MODE_ENABLED', False):
             flash('任务已启动，自动模式将会自动完成下载、处理和上传', 'info')
-            
+
             # 使用传统页面刷新方式
         else:
             flash('任务处理已启动', 'success')
     else:
         flash('启动任务处理失败', 'danger')
-    
+
+    back = (request.form.get('back') or '').strip()
+    if back and back.startswith('/') and not back.startswith('//'):
+        return redirect(back)
     return redirect(url_for('tasks'))
 
 @app.route('/tasks/<task_id>/delete', methods=['POST'])

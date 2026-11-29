@@ -1195,6 +1195,12 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
             form.dataset.bindAjaxUpload = '1';
             form.addEventListener('submit', handleAjaxUploadSubmit);
         });
+
+        queryAllWithin(root, 'form[data-ajax-start="1"]').forEach(form => {
+            if (form.dataset.bindAjaxStart === '1') return;
+            form.dataset.bindAjaxStart = '1';
+            form.addEventListener('submit', handleAjaxStartSubmit);
+        });
     }
 
     // --- 上传进度：AJAX 提交 + 就地进度条 -------------------------------------
@@ -1339,6 +1345,50 @@ tr.status-awaiting_manual_review td { background-color: rgba(255,193,7,0.05); }
             }
         });
         rememberUploadState(taskId, { failed: true, text: message || '上传失败' });
+    }
+
+    // 「开始/重试」按钮：AJAX 提交不跳页 —— 行内状态由 SSE 实时更新，
+    // 用户能就地看到重试进度（此前 POST 后跳回无筛选的任务页，找不到进度）。
+    async function handleAjaxStartSubmit(event) {
+        const form = event.target.closest('form[data-ajax-start="1"]');
+        if (!form || form.dataset.starting === '1') return;
+        event.preventDefault();
+        form.dataset.starting = '1';
+
+        const button = form.querySelector('button[type="submit"]');
+        const originalHtml = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>启动中…';
+        }
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: new FormData(form),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || '启动失败');
+            }
+            showAlert('success', data.message || '任务处理已启动');
+            // 行内状态由 SSE task_updated 驱动刷新；若长时间没事件，兜底刷新一次
+            setTimeout(() => refreshTasksData(true), 1500);
+        } catch (error) {
+            showAlert('danger', error.message || '启动失败，请重试');
+            if (button) {
+                button.disabled = false;
+                button.innerHTML = originalHtml;
+            }
+        } finally {
+            form.dataset.starting = '';
+            if (button && button.disabled && !error) {
+                // 保持禁用态：任务已进入处理流程，SSE 会用新状态整行替换
+            }
+        }
     }
 
     async function handleAjaxUploadSubmit(event) {

@@ -38,6 +38,7 @@
     {%- set css = 'btn-sm ' ~ a.css ~ ' d-flex align-items-center justify-content-center task-action-btn' -%}
 {%- endif -%}
 {%- set is_upload = a.endpoint == 'force_upload_task_route' -%}
+{%- set is_ajax_start = a.get('ajax') and a.endpoint == 'start_task_route' -%}
 
 {%- if a.kind == 'disabled' -%}
 <button type="button" class="{{ css }}" disabled{% if a.title %} title="{{ a.title }}"{% endif %}>
@@ -49,7 +50,8 @@
 </a>
 {%- else -%}
 <form method="post" action="{{ url_for(a.endpoint, task_id=task_id) }}" class="m-0 p-0 d-inline"
-      {%- if is_upload %} data-ajax-upload="1"{% endif %}>
+      {%- if is_upload %} data-ajax-upload="1"{% endif %}
+      {%- if is_ajax_start %} data-ajax-start="1"{% endif %}>
     {%- if a.extra_fields.get('delete_files') is not none %}
     <input type="hidden" name="delete_files" value="{{ a.extra_fields.get('delete_files') }}">
     {%- endif %}
