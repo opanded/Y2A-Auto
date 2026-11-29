@@ -3,6 +3,7 @@
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -191,18 +192,156 @@ async def _check_credential_remote(credential: Credential) -> bool:
     return data.get("code") == 0 and bool(body.get("isLogin"))
 
 
-def validate_credential_remote(credential: Credential) -> Tuple[bool, str]:
+def validate_credential_remote(credential: Credential, cookie_file: str = None) -> Tuple[bool, str]:
     ok, msg = validate_credential(credential)
     if not ok:
+        if cookie_file:
+            record_lease_check(cookie_file, False, msg)
         return ok, msg
 
     try:
         if _run_async(_check_credential_remote(credential)):
+            if cookie_file:
+                record_lease_check(cookie_file, True, "credential 已通过 Bilibili 登录态校验")
             return True, "credential 已通过 Bilibili 登录态校验"
     except Exception as exc:
         logger.warning("Bilibili 登录态远程校验失败: %s", exc)
-        return False, f"Bilibili 登录态校验失败: {exc}"
-    return False, "Bilibili 登录态校验未通过，请重新扫码登录"
+        note = f"Bilibili 登录态校验失败: {exc}"
+        if cookie_file:
+            record_lease_check(cookie_file, False, note)
+        return False, note
+    note = "Bilibili 登录态校验未通过，请重新扫码登录"
+    if cookie_file:
+        record_lease_check(cookie_file, False, note)
+    return False, note
+
+
+# ==================================================================
+# 登录租约（lease）状态
+# ------------------------------------------------------------------
+# B 站扫码 Cookie 文件本身不携带过期时间戳（expires=None），所以
+# "租约"用两条信息合成：
+#   起点 login_at  —— 新凭据写入（扫码成功/手工导入）时记录；
+#   健康度 last_ok —— validate_credential_remote 的真实远程校验结果。
+# 界面用 login_at + BILI_LEASE_DAYS(默认30天) 画进度条提醒重新赋权。
+# ==================================================================
+
+def _lease_state_path(cookie_file):
+    if not cookie_file:
+        return None
+    directory = os.path.dirname(os.path.abspath(cookie_file))
+    return os.path.join(directory, 'bili_lease.json')
+
+
+def _read_lease_state(cookie_file):
+    path = _lease_state_path(cookie_file)
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_lease_state(cookie_file, state):
+    path = _lease_state_path(cookie_file)
+    if not path:
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except Exception as exc:
+        logger.warning(f"写入 bilibili 登录租约状态失败: {exc}")
+
+
+def _cookie_fingerprint(cookie_file):
+    try:
+        with open(cookie_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+    except Exception:
+        return None
+    return hashlib.sha1(content.encode('utf-8')).hexdigest()[:16]
+
+
+def record_lease_login(cookie_file, note='扫码登录成功'):
+    """新凭据写入时重置租约起点；凭据内容未变化则只刷新检查时间。"""
+    if not cookie_file:
+        return
+    state = _read_lease_state(cookie_file)
+    fingerprint = _cookie_fingerprint(cookie_file)
+    now = time.strftime('%Y-%m-%d %H:%M:%S')
+    if fingerprint and state.get('fingerprint') == fingerprint and state.get('login_at'):
+        state['last_check'] = now
+        state['last_ok'] = True
+        _write_lease_state(cookie_file, state)
+        return
+    state.update({'login_at': now, 'last_check': now, 'last_ok': True,
+                  'note': note, 'fingerprint': fingerprint})
+    _write_lease_state(cookie_file, state)
+    logger.info(f'bilibili 登录租约起点已记录: {now}')
+
+
+def record_lease_check(cookie_file, ok, note=''):
+    """记录一次远程登录态校验结果（上传前校验 / 手动校验都会走到）。"""
+    if not cookie_file:
+        return
+    state = _read_lease_state(cookie_file)
+    state['last_check'] = time.strftime('%Y-%m-%d %H:%M:%S')
+    state['last_ok'] = bool(ok)
+    if note:
+        state['note'] = str(note)[:200]
+    _write_lease_state(cookie_file, state)
+
+
+def get_lease_status(cookie_file, lease_days=30):
+    """合成租约状态供界面画进度条。level: ok/warn/danger/invalid/unknown。"""
+    lease_days = max(1, int(lease_days or 30))
+    state = _read_lease_state(cookie_file)
+    result = {
+        'lease_days': lease_days,
+        'login_at': state.get('login_at'),
+        'last_check': state.get('last_check'),
+        'last_ok': state.get('last_ok'),
+        'note': state.get('note'),
+        'level': 'unknown',
+    }
+    if not cookie_file or not os.path.exists(cookie_file):
+        result['level'] = 'invalid'
+        result['note'] = 'Cookies 文件不存在'
+        return result
+    login_at = state.get('login_at')
+    if not login_at:
+        try:
+            mtime = os.path.getmtime(cookie_file)
+            login_at = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(mtime))
+            result['login_at'] = login_at
+        except Exception:
+            return result
+    try:
+        login_ts = time.mktime(time.strptime(login_at, '%Y-%m-%d %H:%M:%S'))
+    except Exception:
+        return result
+    total = lease_days * 86400
+    elapsed = max(0.0, time.time() - login_ts)
+    left = max(0.0, total - elapsed)
+    result['elapsed_days'] = round(elapsed / 86400, 1)
+    result['days_left'] = round(left / 86400, 1)
+    result['progress'] = min(1.0, elapsed / total)
+    result['expires_estimate'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(login_ts + total))
+    if state.get('last_ok') is False:
+        result['level'] = 'invalid'
+    elif left <= 3 * 86400 or result['progress'] >= 0.9:
+        result['level'] = 'danger'
+    elif left <= 7 * 86400 or result['progress'] >= 0.6:
+        result['level'] = 'warn'
+    else:
+        result['level'] = 'ok'
+    return result
 
 
 def load_credential_from_file(cookie_file: str) -> Credential:
@@ -302,6 +441,7 @@ def save_credential_to_file(credential: Credential, cookie_file: str) -> bool:
                 os.remove(temp_path)
             except OSError:
                 pass
+    record_lease_login(cookie_file)
     return True
 
 

@@ -3,6 +3,14 @@
 {% block title %}Y2A-Auto - 首页{% endblock %}
 
 {% block content %}
+
+{# bilibili 登录租约提醒：失效红横幅 / 即将到期琥珀横幅（JS 按租约状态显隐） #}
+<div id="bili-lease-banner" class="alert d-none mt-3 mb-0" role="alert">
+    <i class="bi bi-exclamation-triangle me-1"></i>
+    <span id="bili-lease-banner-text"></span>
+    <a href="{{ url_for('settings') }}" class="alert-link ms-1">前往设置重新扫码</a>
+</div>
+
 <div class="home-hero p-3 p-md-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
         <div>
@@ -355,5 +363,29 @@
             });
         });
     });
+fetch('/api/bilibili/lease', {cache: 'no-store'})
+    .then((r) => r.json())
+    .then(function (d) {
+        const banner = document.getElementById('bili-lease-banner');
+        const text = document.getElementById('bili-lease-banner-text');
+        if (!banner || !text) return;
+        let msg = null, cls = null;
+        if (d.level === 'invalid') {
+            msg = 'Bilibili 登录租约已失效（最近校验未通过），上传会持续失败，请重新扫码登录。';
+            cls = 'alert-danger';
+        } else if (d.level === 'danger') {
+            msg = `Bilibili 登录租约仅剩 ${d.days_left} 天（预计 ${d.expires_estimate} 到期），建议尽快重新扫码赋权。`;
+            cls = 'alert-warning';
+        } else if (d.level === 'warn') {
+            msg = `Bilibili 登录租约剩余 ${d.days_left} 天，请留意到期时间，必要时重新扫码赋权。`;
+            cls = 'alert-warning';
+        }
+        if (msg) {
+            text.textContent = msg;
+            banner.classList.remove('d-none', 'alert-info', 'alert-warning', 'alert-danger');
+            banner.classList.add(cls);
+        }
+    })
+    .catch(() => {});
 </script>
 {% endblock %}

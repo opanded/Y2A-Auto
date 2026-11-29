@@ -436,6 +436,21 @@
                                                 </div>
                                             </div>
                                         </article>
+                                                <div class="form-group mt-3" id="bili-lease-block">
+                                                    <label class="form-label d-flex justify-content-between align-items-center">
+                                                        <span><i class="bi bi-shield-check me-1"></i>登录租约（扫码后约 30 天，到期前请重新扫码赋权）</span>
+                                                        <span id="bili-lease-badge" class="badge rounded-pill bg-secondary">读取中…</span>
+                                                    </label>
+                                                    <div class="progress" style="height:8px;">
+                                                        <div id="bili-lease-bar" class="progress-bar bg-secondary" role="progressbar" style="width:0%" aria-valuemin="0" aria-valuemax="100"></div>
+                                                    </div>
+                                                    <p class="help-text mt-1 mb-0" id="bili-lease-text"></p>
+                                                    <div class="settings-inline-actions mt-2">
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="bili-lease-check-btn">
+                                                            <i class="bi bi-shield-check"></i> 立即校验登录态
+                                                        </button>
+                                                    </div>
+                                                </div>
                                     </div>
 
                                     <div class="col-xl-6">
@@ -4128,5 +4143,66 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
     });
+
+/* bilibili 登录租约进度条（top-level：不嵌入任何回调，避免作用域坑） */
+function renderBiliLease(d) {
+    const bar = document.getElementById('bili-lease-bar');
+    const badge = document.getElementById('bili-lease-badge');
+    const text = document.getElementById('bili-lease-text');
+    if (!bar || !badge || !text) return;
+    const pct = Math.round((d.progress || 0) * 100);
+    bar.style.width = Math.max(pct, 2) + '%';
+    const colors = {ok: 'bg-success', warn: 'bg-warning', danger: 'bg-danger',
+                    invalid: 'bg-danger', unknown: 'bg-secondary'};
+    bar.className = 'progress-bar ' + (colors[d.level] || 'bg-secondary');
+    const labels = {ok: '健康', warn: '即将到期', danger: '即将到期',
+                    invalid: '已失效', unknown: '未知'};
+    badge.textContent = labels[d.level] || '未知';
+    badge.className = 'badge rounded-pill ' + (
+        d.level === 'ok' ? 'bg-success' :
+        d.level === 'warn' ? 'bg-warning text-dark' :
+        d.level === 'unknown' ? 'bg-secondary' : 'bg-danger');
+    const left = d.days_left != null ? d.days_left : '?';
+    let line = '已用 ' + (d.elapsed_days != null ? d.elapsed_days : '?') + ' 天 / 约 ' + d.lease_days +
+               ' 天（预计 ' + (d.expires_estimate || '未知') + ' 到期）· 剩余 ' + left + ' 天';
+    if (d.last_check) {
+        line += ' · 最近校验 ' + d.last_check +
+            (d.last_ok === false ? '（未通过）' : d.last_ok ? '（通过）' : '');
+    }
+    if (d.note) line += ' · ' + d.note;
+    text.textContent = line;
+    text.className = 'help-text mt-1 mb-0 ' +
+        (d.level === 'invalid' || d.level === 'danger' ? 'text-danger' :
+         d.level === 'warn' ? 'text-warning' : '');
+}
+
+function loadBiliLease(validate) {
+    fetch('/api/bilibili/lease' + (validate ? '?validate=1' : ''), {cache: 'no-store'})
+        .then((r) => r.json())
+        .then((d) => renderBiliLease(d))
+        .catch(() => {});
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const tab = document.getElementById('vtab-accounts-tab');
+    if (!tab) return;
+    const loadIfVisible = function () {
+        if (tab.classList.contains('active')) loadBiliLease(false);
+    };
+    loadIfVisible();
+    tab.addEventListener('shown.bs.tab', loadIfVisible);
+    const checkBtn = document.getElementById('bili-lease-check-btn');
+    if (checkBtn) {
+        checkBtn.addEventListener('click', function () {
+            checkBtn.disabled = true;
+            checkBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> 校验中…';
+            loadBiliLease(true);
+            setTimeout(function () {
+                checkBtn.disabled = false;
+                checkBtn.innerHTML = '<i class="bi bi-shield-check"></i> 立即校验登录态';
+            }, 3000);
+        });
+    }
+});
 </script>
 {% endblock %}

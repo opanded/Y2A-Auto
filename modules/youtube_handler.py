@@ -240,6 +240,16 @@ def _ensure_netscape_cookies(cookies_path: str | None, log: logging.Logger | Non
                     pass
 
 
+def _redact_proxy_url(proxy_url):
+    """日志脱敏：代理 URL 里的账号密码不能出现（Clash listener 带凭据）。"""
+    text = str(proxy_url or '')
+    if '@' not in text:
+        return text
+    scheme, _, rest = text.partition('://')
+    _, _, host = rest.rpartition('@')
+    return f'{scheme}://***@{host}'
+
+
 def _append_yt_dlp_network_args(
     cmd: list[str],
     *,
@@ -749,7 +759,7 @@ def test_video_availability(youtube_url, yt_dlp_cmd, cookies_path=None, logger=N
 
     return False, None, last_error or "格式检查失败"
 
-def download_video_data(youtube_url, task_id=None, cookies_file_path=None, skip_download=False, only_video=False, progress_callback=None, cancel_event=None):
+def download_video_data(youtube_url, task_id=None, cookies_file_path=None, skip_download=False, only_video=False, progress_callback=None, cancel_event=None, proxy_override=None):
     """
     下载YouTube视频数据
     
@@ -870,10 +880,11 @@ def download_video_data(youtube_url, task_id=None, cookies_file_path=None, skip_
         
         # 检查是否需要使用代理
         config = load_config()
-        proxy_url = build_proxy_url(config)
+        proxy_url = proxy_override or build_proxy_url(config)
         _append_yt_dlp_network_args(cmd, proxy_url=proxy_url, cookies_path=cookies_path)
         if proxy_url:
-            logger.info("下载 YouTube 时已启用代理")
+            logger.info("下载 YouTube 时已启用代理: %s%s", _redact_proxy_url(proxy_url),
+                        '（地区回退）' if proxy_override else '')
         
         # 配置下载线程数
         download_threads = config.get('YOUTUBE_DOWNLOAD_THREADS', 4)

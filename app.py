@@ -684,6 +684,16 @@ def _restore_task_cover(task: dict):
     return original_backup
 
 
+def _as_int_local(value, default, minimum=None):
+    try:
+        num = int(value)
+    except (TypeError, ValueError):
+        return default
+    if minimum is not None and num < minimum:
+        return minimum
+    return num
+
+
 def _is_ajax_request() -> bool:
     requested_with = request.headers.get('X-Requested-With', '')
     accept_header = request.headers.get('Accept', '')
@@ -4587,6 +4597,44 @@ def get_cookie_status():
     except Exception as e:
         logger.error(f"获取cookie状态失败: {str(e)}")
         return jsonify({'error': '获取状态失败，请稍后重试'}), 500
+
+@app.route('/api/bilibili/lease', methods=['GET'])
+@login_required
+def api_bilibili_lease():
+    """bilibili 扫码登录租约状态（进度条数据源）。
+
+    ?validate=1 时顺带做一次真实远程校验（nav 接口），结果写回租约状态；
+    仪表盘横幅用缓存值（不发起校验）即可。
+    """
+    from modules.bilibili_auth import get_lease_status, load_credential_from_file, validate_credential_remote
+
+    try:
+        config = load_config()
+        cookie_file = resolve_cookie_file_path(
+            path_value=config.get('BILIBILI_COOKIES_PATH'),
+            default_relative_path='cookies/bili_cookies.json',
+            service_name='Bilibili',
+        )
+        lease_days = _as_int_local(config.get('BILI_LEASE_DAYS'), 30, minimum=1)
+        result = get_lease_status(cookie_file, lease_days)
+        result['cookie_file'] = cookie_file
+
+        if request.args.get('validate') == '1' and cookie_file:
+            try:
+                credential = load_credential_from_file(cookie_file)
+                ok, msg = validate_credential_remote(credential, cookie_file)
+                result['valid_now'] = bool(ok)
+                result['note'] = msg
+                # 校验会更新租约状态文件，重新取一次保证 level 与 last_ok 一致
+                result.update(get_lease_status(cookie_file, lease_days))
+            except Exception as exc:
+                result['valid_now'] = False
+                result['note'] = f"凭据加载失败: {exc}"
+                result['level'] = 'invalid'
+        return jsonify(result)
+    except Exception as exc:
+        logger.error(f"读取 bilibili 登录租约失败: {exc}")
+        return jsonify({'level': 'unknown', 'error': str(exc)}), 500
 
 @app.route('/api/cookies/refresh-needed', methods=['POST'])
 @login_required

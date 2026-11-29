@@ -343,7 +343,7 @@ class BilibiliUploader:
                 return False, f"封面文件不存在: {cover_file_path}"
 
             credential = load_credential_from_file(self.cookie_file)
-            credential_ok, credential_msg = validate_credential_remote(credential)
+            credential_ok, credential_msg = validate_credential_remote(credential, self.cookie_file)
             if not credential_ok:
                 return False, f"Bilibili登录态无效: {credential_msg}。请在设置页重新扫码登录后重试上传。"
 
