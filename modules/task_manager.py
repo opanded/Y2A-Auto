@@ -4185,29 +4185,40 @@ class TaskProcessor:
             ]
             if _as_bool(self.config.get('GEO_FALLBACK_ENABLED', True)) and geo_proxies:
                 from modules.youtube_handler import _redact_proxy_url
+                # 备用线路的 TLS 有瞬时抖动（实测 SSL EOF 后立即重试即可通过，
+                # 与 git push 的表现一致），所以每条线路试 2 次再换下一条。
                 for geo_proxy in geo_proxies:
-                    task_logger.warning(f"地区限制：经备用地区出口重试下载（{_redact_proxy_url(geo_proxy)}）")
-                    try:
-                        cancel_event = get_task_cancel_event(task_id)
-                        success, result = download_video_data(
-                            youtube_url,
-                            task_id,
-                            cookies_path,
-                            only_video=True,
-                            progress_callback=progress_callback,
-                            cancel_event=cancel_event,
-                            proxy_override=geo_proxy,
-                        )
-                        if is_task_cancelled(task_id):
-                            raise TaskCancelledError("任务已取消")
+                    redacted = _redact_proxy_url(geo_proxy)
+                    for geo_attempt in (1, 2):
+                        task_logger.warning(
+                            f"地区限制：经备用地区出口重试下载（{redacted}，第 {geo_attempt}/2 次）")
+                        try:
+                            cancel_event = get_task_cancel_event(task_id)
+                            success, result = download_video_data(
+                                youtube_url,
+                                task_id,
+                                cookies_path,
+                                only_video=True,
+                                progress_callback=progress_callback,
+                                cancel_event=cancel_event,
+                                proxy_override=geo_proxy,
+                            )
+                            if is_task_cancelled(task_id):
+                                raise TaskCancelledError("任务已取消")
+                            if success:
+                                task_logger.info("备用地区出口下载成功")
+                                break
+                        except TaskCancelledError:
+                            raise
+                        except Exception as e:
+                            task_logger.error(f"备用地区出口重试异常: {e}")
+                            success = False
                         if success:
-                            task_logger.info("备用地区出口下载成功")
                             break
-                    except TaskCancelledError:
-                        raise
-                    except Exception as e:
-                        task_logger.error(f"备用地区出口重试异常: {e}")
-                        success = False
+                        if geo_attempt < 2:
+                            time.sleep(1.5)
+                    if success:
+                        break
                 if not success:
                     result = (f"{result}。该视频在当前出口地区不可用，备用出口重试"
                               f"（{len(geo_proxies)} 条线路）也未能成功；若确需下载，"
