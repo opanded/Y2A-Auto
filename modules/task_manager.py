@@ -4109,6 +4109,40 @@ class TaskProcessor:
             task_logger.error(f"视频信息采集失败: {result}")
             update_task(task_id, status=TASK_STATES['FAILED'], error_message=f"采集信息失败: {result}")
 
+    def _wait_for_tunnel_tls_window(self, task_logger, cancel_event=None):
+        """下载前探测隧道 TLS 是否处于劣化窗口。
+
+        实测（2026-11-30）：ninja 隧道以分钟级抖动，劣化窗口内所有 HTTPS 流
+        （github/google）被掐而纯 HTTP 正常；yt-dlp 的 innertube API 页请求
+        会 SSL EOF 失败。探测 https://github.com 的 TLS 握手，处于坏窗口时
+        每隔 30 秒重探（最多 3 次，约 2 分钟），避免把下载扔进必败窗口。
+        """
+        import urllib.request as _ur
+
+        def tls_ok():
+            try:
+                req = _ur.Request('https://github.com/', method='HEAD')
+                opener = _ur.build_opener()
+                with opener.open(req, timeout=12) as resp:
+                    return resp.status in (200, 301, 302)
+            except Exception:
+                return False
+
+        for attempt in range(3):
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            if tls_ok():
+                if attempt:
+                    task_logger.info(f"隧道 TLS 已恢复（等待 {attempt * 30} 秒后）")
+                return
+            if attempt < 2:
+                task_logger.warning(f"隧道 TLS 处于劣化窗口，30 秒后重探（{attempt + 1}/3）")
+                for _ in range(30):
+                    if cancel_event is not None and cancel_event.is_set():
+                        return
+                    time.sleep(1)
+        task_logger.warning("隧道 TLS 劣化持续超过 2 分钟，仍尝试下载（可能再次 SSL EOF）")
+
     def _download_video_file(self, task_id, youtube_url, task_logger):
         """审核通过后下载视频文件"""
         from modules.youtube_handler import download_video_data
@@ -4155,6 +4189,7 @@ class TaskProcessor:
         # 只下载视频文件
         try:
             cancel_event = get_task_cancel_event(task_id)
+            self._wait_for_tunnel_tls_window(task_logger, cancel_event)
             success, result = download_video_data(
                 youtube_url,
                 task_id,
