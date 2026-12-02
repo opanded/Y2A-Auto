@@ -97,8 +97,30 @@ class GeoFallbackTests(unittest.TestCase):
             src = f.read()
         self.assertIn('"GEO_FALLBACK_ENABLED": True', src)
         self.assertIn('GEO_FALLBACK_PROXIES', src)
-        self.assertIn('17891', src)   # 韩国出口
-        self.assertIn('17892', src)   # 欧美出口
+        # 默认值必须是空串：发布包里不能出现任何真实代理地址/凭据，
+        # 具体线路由用户在自己的 config.json 里填（| 分隔多条）。
+        self.assertIn('"GEO_FALLBACK_PROXIES": ""', src)
+
+    def test_no_proxy_credentials_in_source_defaults(self):
+        """源码默认值里不得出现 user:pass@host 形态的代理凭据。
+
+        发布包会整份打包 modules/，默认值里的凭据等于泄露。
+        注释里的说明文字（如「填写 http://user:pass@host:port」）不算。
+        """
+        import re
+        with open(os.path.join(ROOT, 'modules', 'config_manager.py'), encoding='utf-8') as f:
+            src = f.read()
+        pattern = re.compile(r'https?://[^"\s/:]+:[^"\s/@]+@')
+        offenders = []
+        for idx, line in enumerate(src.split('\n'), 1):
+            stripped = line.strip()
+            if stripped.startswith('#'):
+                continue
+            # 去掉行尾注释后再判断，避免把说明文字当成配置
+            code_part = stripped.split(' #')[0]
+            if pattern.search(code_part):
+                offenders.append((idx, code_part[:80]))
+        self.assertEqual(offenders, [], f'默认配置里出现代理凭据: {offenders[:3]}')
 
     def test_download_supports_proxy_override(self):
         with open(os.path.join(ROOT, 'modules', 'youtube_handler.py'), encoding='utf-8') as f:

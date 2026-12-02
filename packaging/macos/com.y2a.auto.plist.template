@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Y2A-Auto 开机自启（launchd）。
+  安装：见 packaging/macos/README-macOS.md 第 5 节，
+      脚本会把 __APP_DIR__ 替换成实际安装路径。
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.y2a.auto</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__APP_DIR__/.venv/bin/python</string>
+        <string>__APP_DIR__/app.py</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>__APP_DIR__</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PORT</key>
+        <string>5001</string>
+        <key>PYTHONIOENCODING</key>
+        <string>utf-8</string>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>__APP_DIR__/logs/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__APP_DIR__/logs/launchd.err.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

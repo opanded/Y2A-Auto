@@ -1,0 +1,13 @@
+# Y2A-Auto — 语音转写（ASR）可选依赖（macOS / Apple Silicon）
+#
+# 只有在「设置 → 语音识别」里启用 ASR 时才需要装这套。
+# M1 上 torch 会拉 arm64 轮子，约 500MB；装之前请确认不需要更轻的部署。
+#
+#   .venv/bin/pip install -r requirements-macos-asr.txt
+#
+# 装完后把设置里的 SPEECH_RECOGNITION_ENABLED 打开，并配置 WHISPER_BASE_URL
+# 指向一个真正支持 /audio/transcriptions 的服务（本地网关多数只有文本能力）。
+
+silero-vad~=6.2.1
+torch>=2.2
+torchaudio>=2.2

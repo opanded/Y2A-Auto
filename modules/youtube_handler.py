@@ -487,11 +487,15 @@ def _find_yt_dlp_command(log: logging.Logger) -> list[str]:
             log.info(f"找到存在的yt-dlp路径: {path}")
             return [path]
 
-    if os.name == 'nt':
-        venv_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.venv', 'Scripts', 'yt-dlp.exe')
-        if os.path.exists(venv_path):
-            log.info(f"回退到虚拟环境中的yt-dlp.exe: {venv_path}")
-            return [venv_path]
+    # 虚拟环境内的 yt-dlp 兜底：Windows 在 Scripts/，macOS/Linux 在 bin/
+    venv_root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.venv')
+    venv_candidates = (
+        ('Scripts', 'yt-dlp.exe') if os.name == 'nt' else ('bin', 'yt-dlp')
+    )
+    venv_path = os.path.join(venv_root, *venv_candidates)
+    if os.path.exists(venv_path):
+        log.info(f"回退到虚拟环境中的 yt-dlp: {venv_path}")
+        return [venv_path]
 
     log.error(_YT_DLP_UNAVAILABLE_MESSAGE)
     raise YtDlpUnavailableError(_YT_DLP_UNAVAILABLE_MESSAGE)

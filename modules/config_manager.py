@@ -111,7 +111,7 @@ DEFAULT_CONFIG = {
     "BILIBILI_COOKIES_PATH": "cookies/bili_cookies.json", # bilibili Cookie 文件路径
     "BILI_LEASE_DAYS": 30, # bilibili 扫码登录租约（天），用于租约进度条提醒重新赋权
     "GEO_FALLBACK_ENABLED": True, # 下载遇地区限制时经备用地区出口自动重试
-    "GEO_FALLBACK_PROXIES": "http://Clash:ERbY2PMB@192.168.8.1:17891|http://Clash:ERbY2PMB@192.168.8.1:17892", # 地区限制回退出口列表（|分隔：韩国→欧美）
+    "GEO_FALLBACK_PROXIES": "", # 地区限制回退出口列表（| 分隔，如 http://user:pass@host:port）；本轮不配置则不回退
     # bilibili 投稿通道：auto（优先必剪，失败回退 Web）/ bcut_pc / web
     "BILIBILI_SUBMIT_API": "auto",
     # CookieCloud（首版仅用于手动拉取 YouTube Cookies）
